@@ -1,0 +1,22 @@
+{
+  "name": "glassworld",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "description": "3D WebGPU MLS-MPM sand, water, and miniature worlds inside physical glass vessels",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "three": "^0.188.0"
+  },
+  "devDependencies": {
+    "@types/three": "^0.188.0",
+    "@webgpu/types": "^0.1.69",
+    "typescript": "^5.9.3",
+    "vite": "^7.3.1"
+  }
+}

@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>GlassWorld — 3D WebGPU Sand &amp; Water</title>
+  </head>
+  <body>
+    <div id="viewport"></div>
+
+    <aside id="hud" class="hud">
+      <header class="hud-header">
+        <div>
+          <h1>GlassWorld</h1>
+          <p class="subtitle">3D WebGPU MLS-MPM</p>
+        </div>
+        <div class="stats" id="stats">Initializing…</div>
+      </header>
+
+      <div class="control-group">
+        <label for="vessel-select">Vessel</label>
+        <select id="vessel-select"></select>
+      </div>
+
+      <div class="control-group">
+        <label for="material-select">Material</label>
+        <select id="material-select"></select>
+      </div>
+
+      <div class="control-group">
+        <label for="count-select">Particles</label>
+        <select id="count-select">
+          <option value="25000">25k (Fast)</option>
+          <option value="50000" selected>50k (Balanced)</option>
+          <option value="100000">100k (Dense)</option>
+          <option value="160000">160k (Ultra)</option>
+        </select>
+      </div>
+
+      <div class="control-group">
+        <label for="tilt-x">Gravity Tilt X <span id="tilt-x-val">0°</span></label>
+        <input id="tilt-x" type="range" min="-45" max="45" value="0" step="1" />
+      </div>
+
+      <div class="control-group">
+        <label for="tilt-z">Gravity Tilt Z <span id="tilt-z-val">0°</span></label>
+        <input id="tilt-z" type="range" min="-45" max="45" value="0" step="1" />
+      </div>
+
+      <div class="button-row">
+        <button id="btn-flip" type="button" class="primary">Flip Gravity</button>
+        <button id="btn-pause" type="button">Pause</button>
+        <button id="btn-reset" type="button">Reset</button>
+      </div>
+
+      <p class="hint">Drag to orbit · Scroll to zoom · Right-drag to pan</p>
+    </aside>
+
+    <div id="error-overlay" class="error-overlay hidden">
+      <div class="error-card">
+        <h2>WebGPU Required</h2>
+        <p id="error-message"></p>
+      </div>
+    </div>
+
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
