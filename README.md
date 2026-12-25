@@ -2,6 +2,8 @@
 
 A 3D WebGPU sandbox of miniature living worlds inside physical glass vessels — hourglasses containing sculpted terrains, cascading waterfalls, and rolling marbles carving through sand and splashing into water.
 
+> **Start here:** Read [`VISION.md`](VISION.md) for the full creative goals and milestone plan, and [`DESIGN_LESSONS.md`](DESIGN_LESSONS.md) for the core engineering invariants.
+
 **Live demo (GitHub Pages):** https://tanaeem-moosa.github.io/glassworld-/  
 *(Requires a WebGPU-enabled browser such as Chrome, Edge, or modern Safari/Firefox.)*
 
