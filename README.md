@@ -28,7 +28,9 @@ npm run build
 
 ## Roadmap
 
-- **Slice 1 (current):** 3D MLS-MPM sand & water compute engine, physical glass terrarium & hourglass vessels, interactive 3D gravity tilt/flip, orbit camera.
-- **Slice 2:** Screen-space refractive water (depth absorption, Fresnel, foam), sparkling granular shading, shadows, cutaway view.
-- **Slice 3:** Hourglass with interior 3D terrains, continuous closed-loop waterfalls, coupled 3D rolling marbles.
-- **Slice 4:** Live wetness coupling (water soaking into dry sand), presets, performance tiers.
+All four planned slices are now shipped:
+
+- **Slice 1 (Shipped):** 3D MLS-MPM sand & water compute engine, physical glass terrarium & hourglass vessels, interactive 3D gravity tilt/flip, orbit camera.
+- **Slice 2 (Shipped):** Screen-space refractive water (SSFR depth-aware bilateral smoothing, Beer-Lambert absorption, Fresnel, foam), sparkling wet-aware granular sand shading, soft shadows, smooth physical vessel flip/tilt, cutaway slice plane, RGB LED accent ring.
+- **Slice 3 (Shipped):** Terrain Hourglass (sculpted interior 3D terrace SDFs in both chambers), Waterfall Canyon (closed-loop GPU emitters and drains over tiered rock ledges), coupled 3D rolling steel & glass marbles with optional Sisyphus kinetic drive.
+- **Slice 4 (Shipped):** Live wetness coupling (water soaking into dry sand turns it dark and cohesive), interactive 3D brushes (orbit, sculpt, pour water, pour sand, wet spray), curated world presets, and GPU quality tiers.

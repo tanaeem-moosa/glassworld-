@@ -31,18 +31,18 @@ The goal is to dream big visually and physically — not cellular automata, not 
 
 ## Milestone Plan
 
-- **Slice 1 (Shipped — baseline):**
+- **Slice 1 (Shipped):**
   - Vite + TypeScript + Three.js `WebGPURenderer` scaffold + GitHub Pages deploy workflow.
   - 4-pass 3D MLS-MPM WGSL compute engine (`48³` fixed-point atomic grid, sand + water + wet sand).
   - Shared-SDF physical Glass Terrarium & 3D Glass Hourglass, 3D gravity tilt/flip, orbit camera.
-- **Slice 2 (Next — Visual Leap):**
-  - Verify & tune Slice 1 physics feel on the live WebGPU deployment (angle of repose, splashiness, hourglass neck flow, stability).
-  - Upgrade particle rendering to **screen-space refractive fluid** for water + **sparkling lit granular shading** with shadows/AO for sand.
-  - Add smooth physical vessel rotation/flipping animation and optional cutaway slice plane.
-- **Slice 3 (Flagship 3D Worlds):**
-  - **Terrain Hourglass:** Composable interior 3D terrain SDFs inside hourglass chambers (both physics + Marching Cubes / procedural Three.js PBR terrain mesh).
-  - **Waterfall Canyon:** Closed-loop GPU particle emitters + drains pouring over tiered rock ledges into sandy pools.
-  - **Kinetic Marble Terrain:** Coupled 3D rigid-body marbles rolling over sandy/wet terrains, carving grooves and splashing water.
-- **Slice 4 (Material Magic & Polish):**
-  - Live wetness advection/coupling (water soaking into dry sand turns it dark and cohesive on contact).
-  - Interactive 3D pour/sculpt brush, curated scene presets, and adaptive GPU quality tiers.
+- **Slice 2 (Shipped):**
+  - **Screen-space refractive water (SSFR):** depth-aware bilateral smoothing, Beer-Lambert absorption, Fresnel reflections, refraction, and white spray/foam (with a droplet fallback mode).
+  - **Sparkling wet-aware sand:** micro-grain normal shading with glints, soft shadows, and wet-sand darkening + glossy sheen.
+  - Smooth physical vessel rotation/flip animation, optional cross-section cutaway slice plane, and RGB LED accent ring.
+- **Slice 3 (Shipped):**
+  - **Terrain Hourglass:** Composable interior 3D terrain SDFs inside both hourglass chambers, rendered with matching procedural Three.js terrain geometry.
+  - **Waterfall Canyon:** Closed-loop GPU particle emitters and drains pouring over tiered rock ledges into a sandy plunge basin.
+  - **Kinetic Marble Dunes:** Coupled 3D rigid-body steel & glass marbles rolling over sandy/wet terrains, carving grooves, splashing water, and supporting an optional Sisyphus kinetic drive.
+- **Slice 4 (Shipped):**
+  - Live wetness advection/coupling (water soaking into dry sand darkens and clumps it on contact).
+  - Interactive 3D brushes (orbit, sculpt, pour water, pour sand, wet spray), curated world presets, and configurable GPU quality tiers.

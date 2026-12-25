@@ -10,50 +10,144 @@
 
     <aside id="hud" class="hud">
       <header class="hud-header">
-        <div>
-          <h1>GlassWorld</h1>
-          <p class="subtitle">3D WebGPU MLS-MPM</p>
+        <div class="hud-title-row">
+          <div class="hud-brand">
+            <h1>GlassWorld</h1>
+            <p class="subtitle">3D WebGPU MLS-MPM</p>
+          </div>
+          <button
+            id="btn-toggle-hud"
+            type="button"
+            class="btn-toggle-hud"
+            aria-label="Collapse controls"
+            aria-expanded="true"
+            aria-controls="hud-body"
+            title="Collapse / Expand HUD"
+          >
+            <span class="chevron" aria-hidden="true">▾</span>
+          </button>
         </div>
         <div class="stats" id="stats">Initializing…</div>
       </header>
 
-      <div class="control-group">
-        <label for="vessel-select">Vessel</label>
-        <select id="vessel-select"></select>
-      </div>
+      <div id="hud-body" class="hud-body">
+        <section class="hud-section" aria-labelledby="section-world">
+          <h2 id="section-world" class="section-heading">World</h2>
 
-      <div class="control-group">
-        <label for="material-select">Material</label>
-        <select id="material-select"></select>
-      </div>
+          <div class="control-group">
+            <label for="preset-select">World Preset</label>
+            <select id="preset-select"></select>
+          </div>
 
-      <div class="control-group">
-        <label for="count-select">Particles</label>
-        <select id="count-select">
-          <option value="25000">25k (Fast)</option>
-          <option value="50000" selected>50k (Balanced)</option>
-          <option value="100000">100k (Dense)</option>
-          <option value="160000">160k (Ultra)</option>
-        </select>
-      </div>
+          <div class="control-group">
+            <label for="vessel-select">Vessel</label>
+            <select id="vessel-select"></select>
+          </div>
 
-      <div class="control-group">
-        <label for="tilt-x">Gravity Tilt X <span id="tilt-x-val">0°</span></label>
-        <input id="tilt-x" type="range" min="-45" max="45" value="0" step="1" />
-      </div>
+          <div class="control-group">
+            <label for="terrain-select">Interior Terrain</label>
+            <select id="terrain-select"></select>
+          </div>
 
-      <div class="control-group">
-        <label for="tilt-z">Gravity Tilt Z <span id="tilt-z-val">0°</span></label>
-        <input id="tilt-z" type="range" min="-45" max="45" value="0" step="1" />
-      </div>
+          <div class="control-group">
+            <label for="material-select">Material</label>
+            <select id="material-select"></select>
+          </div>
+        </section>
 
-      <div class="button-row">
-        <button id="btn-flip" type="button" class="primary">Flip Gravity</button>
-        <button id="btn-pause" type="button">Pause</button>
-        <button id="btn-reset" type="button">Reset</button>
-      </div>
+        <section class="hud-section" aria-labelledby="section-simulation">
+          <h2 id="section-simulation" class="section-heading">Simulation</h2>
 
-      <p class="hint">Drag to orbit · Scroll to zoom · Right-drag to pan</p>
+          <div class="control-group">
+            <label for="quality-select">Quality Tier</label>
+            <select id="quality-select"></select>
+          </div>
+
+          <div class="control-group">
+            <label for="count-select">Particles</label>
+            <select id="count-select">
+              <option value="25000">25k (Fast)</option>
+              <option value="50000" selected>50k (Balanced)</option>
+              <option value="100000">100k (Dense)</option>
+              <option value="160000">160k (Ultra)</option>
+            </select>
+          </div>
+
+          <div class="control-group">
+            <label for="tool-select">3D Tool</label>
+            <select id="tool-select"></select>
+          </div>
+
+          <div class="control-group">
+            <label for="tilt-x">Gravity Tilt X <span id="tilt-x-val" class="val-badge">0°</span></label>
+            <input id="tilt-x" type="range" min="-45" max="45" value="0" step="1" />
+          </div>
+
+          <div class="control-group">
+            <label for="tilt-z">Gravity Tilt Z <span id="tilt-z-val" class="val-badge">0°</span></label>
+            <input id="tilt-z" type="range" min="-45" max="45" value="0" step="1" />
+          </div>
+
+          <div class="button-row">
+            <button id="btn-flip" type="button" class="primary">Flip 180°</button>
+            <button id="btn-pause" type="button">Pause</button>
+            <button id="btn-reset" type="button">Reset</button>
+          </div>
+        </section>
+
+        <section class="hud-section" aria-labelledby="section-visuals">
+          <h2 id="section-visuals" class="section-heading">Visuals</h2>
+
+          <div class="control-group">
+            <label for="fluid-mode-select">Fluid Rendering</label>
+            <select id="fluid-mode-select">
+              <option value="ssfr" selected>Refractive Fluid (SSFR)</option>
+              <option value="droplets">Glossy Droplets</option>
+            </select>
+          </div>
+
+          <div class="cutaway-group">
+            <label class="toggle-row" for="cutaway-toggle">
+              <span>Cutaway Slice</span>
+              <input id="cutaway-toggle" type="checkbox" />
+            </label>
+            <div class="control-group cutaway-slider-row">
+              <label for="cutaway-slider">Slice Plane <span id="cutaway-val" class="val-badge">0.00</span></label>
+              <input id="cutaway-slider" type="range" min="-0.85" max="0.85" value="0" step="0.02" />
+            </div>
+          </div>
+
+          <label class="toggle-row" for="led-toggle">
+            <span>RGB LED Ring</span>
+            <input id="led-toggle" type="checkbox" />
+          </label>
+        </section>
+
+        <section class="hud-section" aria-labelledby="section-physics">
+          <h2 id="section-physics" class="section-heading">Physics Features</h2>
+
+          <label class="toggle-row" for="waterfall-toggle">
+            <span>Closed-Loop Waterfall</span>
+            <input id="waterfall-toggle" type="checkbox" />
+          </label>
+
+          <label class="toggle-row" for="marbles-toggle">
+            <span>3D Marbles</span>
+            <input id="marbles-toggle" type="checkbox" />
+          </label>
+
+          <label class="toggle-row" for="sisyphus-toggle">
+            <span>Sisyphus Kinetic Drive</span>
+            <input id="sisyphus-toggle" type="checkbox" />
+          </label>
+
+          <button id="btn-drop-marble" type="button" class="secondary-button">Drop Marble</button>
+        </section>
+
+        <p id="brush-indicator" class="brush-indicator">
+          Drag to orbit · Hold Shift or select Tool to sculpt/pour
+        </p>
+      </div>
     </aside>
 
     <div id="error-overlay" class="error-overlay hidden">
