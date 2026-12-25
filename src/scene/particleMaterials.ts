@@ -90,7 +90,7 @@ export function createSandMaterial(
   material.positionNode = positionLocal.mul(renderRadius).add(posRad.xyz);
 
   // Subtle height/cavity AO + per-grain mineral tone variation
-  const heightAO = mix(float(0.84), float(1.04), smoothstep(float(-0.85), float(0.75), posRad.y));
+  const heightAO = mix(float(0.80), float(1.0), smoothstep(float(-0.85), float(0.75), posRad.y));
   const grainTone = mix(float(0.94), float(1.06), grainHash);
 
   // Grazing micro-contrast: dry sand catches slight dusty rim scatter; wet sand stays rich
@@ -129,7 +129,7 @@ export function createSandMaterial(
   const glintGate = step(float(0.58), grainHash);
   const dryBoost = mix(float(1.0), float(0.22), wetness);
   const sunFacing = smoothstep(float(0.0), float(0.35), dot(normalWorld, KEY_LIGHT_DIR));
-  const sparkle = pow(glintAlign, float(88.0)).mul(glintGate).mul(dryBoost).mul(sunFacing).mul(0.95);
+  const sparkle = pow(glintAlign, float(88.0)).mul(glintGate).mul(dryBoost).mul(sunFacing).mul(0.55);
 
   material.emissiveNode = vec3(1.0, 0.94, 0.80).mul(sparkle);
 

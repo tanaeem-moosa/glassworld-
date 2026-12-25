@@ -9,7 +9,7 @@
 // Explicit 16-byte aligned uniform layout (176 bytes total; verified against MlsMpmEngine.ts)
 struct SimParams {
   // Byte   0.. 15: [gridRes, particleCount, vesselType (0=terrarium, 1=hourglass), terrainType (0..3)]
-  meta: vec4<u32>,
+  simMeta: vec4<u32>,
   // Byte  16.. 31: [waterfallEnabled, marblesEnabled, sisyphusEnabled, frameCounter]
   flags: vec4<u32>,
   // Byte  32.. 47: [dt, gravityX, gravityY, gravityZ] (gravity in grid units/s^2)
@@ -109,16 +109,16 @@ fn det3(m: mat3x3<f32>) -> f32 {
 }
 
 fn gridIndex(ix: u32, iy: u32, iz: u32) -> u32 {
-  let n = params.meta.x;
+  let n = params.simMeta.x;
   return (iz * n + iy) * n + ix;
 }
 
 fn worldToGrid(wpos: vec3<f32>) -> vec3<f32> {
-  return (wpos * 0.5 + 0.5) * f32(params.meta.x);
+  return (wpos * 0.5 + 0.5) * f32(params.simMeta.x);
 }
 
 fn gridToWorld(gpos: vec3<f32>) -> vec3<f32> {
-  return (gpos / f32(params.meta.x)) * 2.0 - 1.0;
+  return (gpos / f32(params.simMeta.x)) * 2.0 - 1.0;
 }
 
 // ---------------------------------------------------------------------------
@@ -136,7 +136,7 @@ fn hourglassRadius(y: f32) -> f32 {
 
 // NEGATIVE = inside vessel interior, POSITIVE = outside glass wall
 fn vesselSDF(p: vec3<f32>) -> f32 {
-  if (params.meta.z == 0u) {
+  if (params.simMeta.z == 0u) {
     let b = vec3<f32>(params.vesselDims.x);
     return sdBox(p, b);
   } else {
@@ -214,7 +214,7 @@ fn terrainMarbleDunes(p: vec3<f32>) -> f32 {
 }
 
 fn terrainSDF(p: vec3<f32>) -> f32 {
-  let t = params.meta.w;
+  let t = params.simMeta.w;
   if (t == 1u) {
     return terrainHourglassTerraces(p);
   } else if (t == 2u) {
@@ -252,7 +252,7 @@ fn clearGrid(@builtin(global_invocation_id) id: vec3<u32>) {
   if (id.x < MAX_MARBLES * 6u) {
     atomicStore(&marbleAccum[id.x], 0);
   }
-  let n = params.meta.x;
+  let n = params.simMeta.x;
   let total = n * n * n;
   if (id.x >= total) {
     return;
@@ -270,7 +270,7 @@ fn clearGrid(@builtin(global_invocation_id) id: vec3<u32>) {
 @compute @workgroup_size(64)
 fn p2g(@builtin(global_invocation_id) id: vec3<u32>) {
   let idx = id.x;
-  if (idx >= params.meta.y) {
+  if (idx >= params.simMeta.y) {
     return;
   }
 
@@ -363,7 +363,7 @@ fn p2g(@builtin(global_invocation_id) id: vec3<u32>) {
   let w2 = 0.5 * (fx - 0.5) * (fx - 0.5);
   let weights = array<vec3<f32>, 3>(w0, w1, w2);
 
-  let n = i32(params.meta.x);
+  let n = i32(params.simMeta.x);
   for (var gz: i32 = 0; gz < 3; gz = gz + 1) {
     let iz = base.z + gz;
     if (iz < 0 || iz >= n) { continue; }
@@ -400,7 +400,7 @@ fn p2g(@builtin(global_invocation_id) id: vec3<u32>) {
 // ---------------------------------------------------------------------------
 @compute @workgroup_size(64)
 fn updateGrid(@builtin(global_invocation_id) id: vec3<u32>) {
-  let n = params.meta.x;
+  let n = params.simMeta.x;
   let total = n * n * n;
   if (id.x >= total) {
     return;
@@ -539,7 +539,7 @@ fn updateGrid(@builtin(global_invocation_id) id: vec3<u32>) {
 @compute @workgroup_size(64)
 fn g2p(@builtin(global_invocation_id) id: vec3<u32>) {
   let idx = id.x;
-  if (idx >= params.meta.y) {
+  if (idx >= params.simMeta.y) {
     return;
   }
 
@@ -577,9 +577,9 @@ fn g2p(@builtin(global_invocation_id) id: vec3<u32>) {
         colMat[idx] = vec4<f32>(min(1.0, 0.11 * tint), min(1.0, 0.60 * tint), min(1.0, 0.93 * tint), 0.0);
         state[idx] = vec4<f32>(0.0, 0.0, 0.35, st.w);
       } else {
-        // Pour Sand
+        // Pour Sand (linear RGB)
         let grain = 0.88 + u3 * 0.22;
-        colMat[idx] = vec4<f32>(min(1.0, 0.87 * grain), min(1.0, 0.72 * grain), min(1.0, 0.48 * grain), 1.0);
+        colMat[idx] = vec4<f32>(min(1.0, 0.68 * grain), min(1.0, 0.45 * grain), min(1.0, 0.18 * grain), 1.0);
         state[idx] = vec4<f32>(1.0, 0.0, 0.0, st.w);
       }
 
@@ -615,7 +615,7 @@ fn g2p(@builtin(global_invocation_id) id: vec3<u32>) {
   );
   var localWaterRatio: f32 = 0.0;
 
-  let n = i32(params.meta.x);
+  let n = i32(params.simMeta.x);
   for (var gz: i32 = 0; gz < 3; gz = gz + 1) {
     let iz = base.z + gz;
     if (iz < 0 || iz >= n) { continue; }
@@ -657,7 +657,7 @@ fn g2p(@builtin(global_invocation_id) id: vec3<u32>) {
   // Advect particle position in grid space
   var nextX = x + dt * newV;
   let minBound = 2.0;
-  let maxBound = f32(params.meta.x) - 3.0;
+  let maxBound = f32(params.simMeta.x) - 3.0;
   nextX = clamp(nextX, vec3<f32>(minBound), vec3<f32>(maxBound));
   var nextWorld = gridToWorld(nextX);
 
@@ -674,7 +674,7 @@ fn g2p(@builtin(global_invocation_id) id: vec3<u32>) {
 
   // Project particles cleanly out of active 3D marble spheres
   if (params.flags.y == 1u) {
-    let invDxWorld = 0.5 * f32(params.meta.x);
+    let invDxWorld = 0.5 * f32(params.simMeta.x);
     for (var m: u32 = 0u; m < MAX_MARBLES; m = m + 1u) {
       let mPR = marbleState[m];
       if (mPR.w <= 0.0) { continue; }
@@ -714,7 +714,7 @@ fn g2p(@builtin(global_invocation_id) id: vec3<u32>) {
         newV = params.wfVelDrain.xyz + vec3<f32>((u1 - 0.5) * 0.9, (u3 - 0.5) * 0.6, (u2 - 0.5) * 1.1);
         nextJ = 1.0;
         newC = mat3x3<f32>(vec3<f32>(0.0), vec3<f32>(0.0), vec3<f32>(0.0));
-        foamSpeed = 0.25;
+        foamSpeed = 0.12;
         recycledWaterfall = true;
       }
     }
@@ -724,7 +724,7 @@ fn g2p(@builtin(global_invocation_id) id: vec3<u32>) {
     if (!recycledWaterfall) {
       let divV = newC[0][0] + newC[1][1] + newC[2][2];
       nextJ = clamp(nextJ * (1.0 + dt * divV), 0.55, 1.45);
-      foamSpeed = clamp(mix(foamSpeed * 0.94, safeSmoothstep(6.0, 22.0, length(newV)), 0.35), 0.0, 1.0);
+      foamSpeed = clamp(mix(foamSpeed * 0.94, safeSmoothstep(13.0, 32.0, length(newV)), 0.35), 0.0, 1.0);
     }
   } else {
     // Live wetness advection from neighboring water cells
@@ -811,15 +811,15 @@ fn updateMarbles(@builtin(local_invocation_id) lid: vec3<u32>) {
   var invMass: f32 = 0.0;
   var ang = vec3<f32>(0.0);
   var matType: f32 = 0.0;
-  var active = false;
+  var isActive = false;
 
   let dt = params.sim.x;
-  let dxWorld = 2.0 / f32(params.meta.x);
+  let dxWorld = 2.0 / f32(params.simMeta.x);
 
   if (inRange && params.flags.y == 1u) {
     let mPR = marbleState[m];
     if (mPR.w > 0.0) {
-      active = true;
+      isActive = true;
       pos = mPR.xyz;
       r = mPR.w;
       q = marbleState[MAX_MARBLES + m];
@@ -889,7 +889,7 @@ fn updateMarbles(@builtin(local_invocation_id) lid: vec3<u32>) {
   // Uniform control flow barrier before symmetric marble-vs-marble collisions
   workgroupBarrier();
 
-  if (active) {
+  if (isActive) {
     // Marble-vs-marble elastic collisions
     for (var j: u32 = 0u; j < MAX_MARBLES; j = j + 1u) {
       if (j == m) { continue; }

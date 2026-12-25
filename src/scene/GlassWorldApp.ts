@@ -147,10 +147,13 @@ export class GlassWorldApp {
   private vessel: VesselId = WORLD_PRESETS[0].vessel;
   private terrain: TerrainId = WORLD_PRESETS[0].terrain;
   private material: MaterialPresetId = WORLD_PRESETS[0].material;
-  private quality: QualityTierId = 'balanced';
-  private particleCount = getQualityTier('balanced').particleCount;
+  private quality: QualityTierId =
+    typeof window !== 'undefined' && Math.min(window.innerWidth, window.innerHeight) <= 640
+      ? 'low'
+      : 'balanced';
+  private particleCount = getQualityTier(this.quality).particleCount;
   private tool: InteractionToolId = 'orbit';
-  private fluidMode: FluidRenderMode = getQualityTier('balanced').defaultFluidMode;
+  private fluidMode: FluidRenderMode = getQualityTier(this.quality).defaultFluidMode;
   private cutawayEnabled = WORLD_PRESETS[0].cutawayEnabled;
   private cutawayZ = 0.0;
   private ledAccent = WORLD_PRESETS[0].ledAccent;

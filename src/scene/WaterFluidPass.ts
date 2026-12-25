@@ -46,9 +46,9 @@ import type { CutawayUniforms } from './particleMaterials.ts';
 const EMPTY_DEPTH_SENTINEL = 1000.0;
 
 // Splat radius multipliers relative to posRad.w (~0.0135..0.0185 in world space)
-const DEPTH_SPLAT_SCALE = 1.95;
-const THICKNESS_SPLAT_SCALE = 2.35;
-const THICKNESS_WEIGHT = 0.044;
+const DEPTH_SPLAT_SCALE = 1.48;
+const THICKNESS_SPLAT_SCALE = 1.85;
+const THICKNESS_WEIGHT = 0.048;
 
 // Studio lighting directions matching GlassWorldApp (normalized world space)
 const KEY_LIGHT_DIR = vec3(0.45907, 0.72139, 0.52465);
@@ -631,7 +631,7 @@ export class WaterFluidPass {
 
         // Studio sky & softbox reflection gradient matching GlassWorld's studio environment
         const skyT = clamp(reflWorld.y.mul(0.5).add(0.5), float(0.0), float(1.0));
-        const nadirCol = vec3(0.04, 0.06, 0.09);
+        const nadirCol = vec3(0.06, 0.17, 0.26);
         const horizonCol = vec3(0.18, 0.28, 0.40);
         const zenithCol = vec3(0.58, 0.78, 0.96);
         const skyBase = select(
@@ -662,11 +662,11 @@ export class WaterFluidPass {
         // White spray & waterfall splash foam + subtle thin crest foam (WGSL requires low < high in smoothstep)
         const thinCrest = float(1.0)
           .sub(smoothstep(float(0.03), float(0.14), thickness))
-          .mul(smoothstep(float(0.18), float(0.65), foamSpeed));
+          .mul(smoothstep(float(0.28), float(0.75), foamSpeed));
         const foamFactor = clamp(
-          smoothstep(float(0.16), float(0.82), foamSpeed).mul(0.88).add(thinCrest.mul(0.28)),
+          smoothstep(float(0.30), float(0.92), foamSpeed).mul(0.55).add(thinCrest.mul(0.22)),
           float(0.0),
-          float(0.92),
+          float(0.62),
         );
         const foamShade = float(0.62).add(max(dot(normalWorld, KEY_LIGHT_DIR), float(0.0)).mul(0.45));
         const foamColor = vec3(0.92, 0.96, 1.0).mul(foamShade);
@@ -675,7 +675,7 @@ export class WaterFluidPass {
 
         // Subtle silhouette edge anti-aliasing blend into background
         const edgeCoverage = clamp(
-          smoothstep(float(0.014), float(0.085), thickness).max(foamFactor.mul(0.85)),
+          smoothstep(float(0.012), float(0.075), thickness).max(foamFactor.mul(0.32)),
           float(0.0),
           float(1.0),
         );

@@ -41,7 +41,7 @@ export const WORLD_PRESETS: readonly WorldPreset[] = [
     sisyphusEnabled: false,
     cutawayEnabled: false,
     ledAccent: false,
-    cameraPos: [2.25, 0.95, 2.75],
+    cameraPos: [2.35, 0.95, 2.90],
   },
   {
     id: 'waterfall_canyon',
@@ -56,7 +56,7 @@ export const WORLD_PRESETS: readonly WorldPreset[] = [
     sisyphusEnabled: false,
     cutawayEnabled: false,
     ledAccent: false,
-    cameraPos: [1.35, 1.05, 3.05],
+    cameraPos: [1.75, 1.18, 3.50],
   },
   {
     id: 'marble_dunes',
@@ -71,7 +71,7 @@ export const WORLD_PRESETS: readonly WorldPreset[] = [
     sisyphusEnabled: true,
     cutawayEnabled: false,
     ledAccent: false,
-    cameraPos: [2.20, 1.85, 2.55],
+    cameraPos: [2.55, 2.05, 2.95],
   },
   {
     id: 'sand_and_water',
@@ -86,7 +86,7 @@ export const WORLD_PRESETS: readonly WorldPreset[] = [
     sisyphusEnabled: false,
     cutawayEnabled: false,
     ledAccent: false,
-    cameraPos: [2.45, 1.55, 2.85],
+    cameraPos: [2.65, 1.60, 3.10],
   },
   {
     id: 'layered_strata',
@@ -101,7 +101,7 @@ export const WORLD_PRESETS: readonly WorldPreset[] = [
     sisyphusEnabled: false,
     cutawayEnabled: true,
     ledAccent: false,
-    cameraPos: [2.25, 1.35, 2.80],
+    cameraPos: [2.50, 1.45, 3.15],
   },
 ] as const;
 

@@ -381,13 +381,15 @@ export class MlsMpmEngine {
     const particleRadius = n > 110000 ? 0.0135 : n > 60000 ? 0.0155 : 0.0185;
     const b = VESSEL_DIMENSIONS.boxHalfExtent - 0.055;
 
+    const srgbToLinear = (c: number) => Math.pow(Math.max(0, Math.min(1, c)), 2.2);
+
     const strataPalette: [number, number, number][] = [
-      [0.88, 0.74, 0.50], // warm dune gold
-      [0.77, 0.45, 0.29], // terracotta red
-      [0.93, 0.87, 0.72], // pale quartz
-      [0.52, 0.41, 0.35], // basalt brown
-      [0.85, 0.59, 0.32], // deep ochre
-      [0.82, 0.56, 0.46], // rose sandstone
+      [0.86, 0.68, 0.40], // warm dune gold
+      [0.76, 0.36, 0.20], // deep terracotta
+      [0.92, 0.86, 0.72], // creamy quartz
+      [0.38, 0.30, 0.26], // volcanic basalt
+      [0.84, 0.54, 0.22], // burnt ochre
+      [0.78, 0.46, 0.38], // dusty rose sandstone
     ];
 
     const isClearPoint = (x: number, y: number, z: number): boolean => {
@@ -622,9 +624,13 @@ export class MlsMpmEngine {
         cb = 0.92 * tint;
       } else if (material === 'layered_strata' || (terrain === 'hourglass_terraces' && material !== 'wet_clay')) {
         // Vivid layered mineral sand bands (great in both hourglass_terraces and layered_strata cutaway)
-        const bandMin = vessel === 'hourglass' ? 0.42 : -0.82;
-        const bandSpan = vessel === 'hourglass' ? 0.40 : 1.32;
-        const bandNorm = Math.max(0, Math.min(0.999, (y - bandMin) / bandSpan));
+        const bandMin = vessel === 'hourglass' ? 0.42 : -0.84;
+        const bandSpan = vessel === 'hourglass' ? 0.40 : 1.05;
+        const bandY =
+          vessel === 'hourglass'
+            ? y
+            : y + 0.06 * Math.sin(x * 3.8) * Math.cos(z * 3.8);
+        const bandNorm = Math.max(0, Math.min(0.999, (bandY - bandMin) / bandSpan));
         const bandIdx = Math.floor(bandNorm * strataPalette.length);
         const baseColor = strataPalette[bandIdx];
         const grain = 0.91 + grainHash * 0.18;
@@ -653,9 +659,9 @@ export class MlsMpmEngine {
       posRad[i4 + 2] = z;
       posRad[i4 + 3] = particleRadius;
 
-      colMat[i4] = Math.min(1, cr);
-      colMat[i4 + 1] = Math.min(1, cg);
-      colMat[i4 + 2] = Math.min(1, cb);
+      colMat[i4] = srgbToLinear(Math.min(1, cr));
+      colMat[i4 + 1] = srgbToLinear(Math.min(1, cg));
+      colMat[i4 + 2] = srgbToLinear(Math.min(1, cb));
       colMat[i4 + 3] = matKind;
 
       stateArr[i4] = matKind;

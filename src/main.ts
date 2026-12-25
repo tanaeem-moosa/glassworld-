@@ -117,6 +117,13 @@ async function bootstrap(): Promise<void> {
   populateSelect(qualitySelect, QUALITY_TIERS);
   populateSelect(toolSelect, INTERACTION_TOOLS);
 
+  // Start HUD collapsed on compact/mobile viewports so the 3D vessel stays unobstructed
+  if (window.innerWidth <= 640) {
+    hud.classList.add('collapsed');
+    btnToggleHud.setAttribute('aria-expanded', 'false');
+    btnToggleHud.setAttribute('aria-label', 'Expand controls');
+  }
+
   // Collapsible HUD toggle works even if WebGPU init is still running
   btnToggleHud.addEventListener('click', () => {
     const collapsed = hud.classList.toggle('collapsed');
