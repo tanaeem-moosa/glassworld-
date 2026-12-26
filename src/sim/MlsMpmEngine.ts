@@ -13,7 +13,6 @@ import {
 } from './sdfConfig.ts';
 
 export const GRID_RES = 48;
-const GRID_CELL_COUNT = GRID_RES * GRID_RES * GRID_RES;
 // GridCell struct = 5 x atomic<i32> = 20 bytes
 const GRID_CELL_BYTE_SIZE = 20;
 // SimParams uniform = 11 x vec4 = 176 bytes
@@ -52,6 +51,8 @@ function computeMarbleInvMass(radius: number, matType: 0 | 1): number {
 export class MlsMpmEngine {
   private readonly device: GPUDevice;
   private readonly particleCount: number;
+  private readonly gridRes: number;
+  private readonly gridCellCount: number;
 
   // Shared zero-copy GPU buffers (owned/destroyed by Three.js attributes)
   private readonly posRadBuffer: GPUBuffer;
@@ -112,9 +113,16 @@ export class MlsMpmEngine {
   private frameCounter = 0;
   private simTimeSec = 0;
 
-  constructor(device: GPUDevice, particleCount: number, sharedBuffers: SimBuffers) {
+  constructor(
+    device: GPUDevice,
+    particleCount: number,
+    sharedBuffers: SimBuffers,
+    gridRes = 64,
+  ) {
     this.device = device;
     this.particleCount = particleCount;
+    this.gridRes = gridRes;
+    this.gridCellCount = gridRes * gridRes * gridRes;
     this.posRadBuffer = sharedBuffers.posRadBuffer;
     this.colMatBuffer = sharedBuffers.colMatBuffer;
     this.stateBuffer = sharedBuffers.stateBuffer;
@@ -137,7 +145,7 @@ export class MlsMpmEngine {
 
     this.velJBuffer = createStorage('mls-mpm-velJ', vec4ByteSize);
     this.particleAuxBuffer = createStorage('mls-mpm-particleAux', particleCount * 6 * 16);
-    this.gridBuffer = createStorage('mls-mpm-grid', GRID_CELL_COUNT * GRID_CELL_BYTE_SIZE);
+    this.gridBuffer = createStorage('mls-mpm-grid', this.gridCellCount * GRID_CELL_BYTE_SIZE);
     this.marbleAccumBuffer = createStorage('mls-mpm-marbleAccum', MAX_MARBLES * 6 * 4);
 
     const module = device.createShaderModule({
@@ -378,7 +386,8 @@ export class MlsMpmEngine {
       return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
     };
 
-    const particleRadius = n > 110000 ? 0.0135 : n > 60000 ? 0.0155 : 0.0185;
+    const particleRadius =
+      n >= 100000 ? 0.0135 : n >= 70000 ? 0.015 : 0.0175;
     const b = VESSEL_DIMENSIONS.boxHalfExtent - 0.055;
 
     const srgbToLinear = (c: number) => Math.pow(Math.max(0, Math.min(1, c)), 2.2);
@@ -465,6 +474,9 @@ export class MlsMpmEngine {
       } else if (material === 'wet_clay') {
         isWater = false;
         initialWetness = 0.82;
+      } else if (material === 'kinetic_sand') {
+        isWater = false;
+        initialWetness = 0.44;
       } else if (hasWaterAndSand) {
         isWater = i >= n * sandFraction;
       } else {
@@ -542,8 +554,8 @@ export class MlsMpmEngine {
                   0.105 * (poolDist < 0.48 ? Math.pow(1 - poolDist / 0.48, 2) : 0),
               ),
             );
-            const layerDepth = poolDist < 0.32 ? 0.08 : 0.22;
-            const sy = hApprox + 0.055 + rand() * layerDepth;
+            const layerDepth = material === 'kinetic_sand' ? 0.145 : poolDist < 0.32 ? 0.08 : 0.22;
+            const sy = hApprox + 0.038 + rand() * layerDepth;
             return [sx, sy, sz];
           });
         } else {
@@ -637,6 +649,12 @@ export class MlsMpmEngine {
         cr = baseColor[0] * grain;
         cg = baseColor[1] * grain;
         cb = baseColor[2] * grain;
+      } else if (material === 'kinetic_sand') {
+        // Rich warm desert-gold kinetic sand with subtle mineral speckles
+        const grain = 0.88 + grainHash * 0.22;
+        cr = 0.84 * grain;
+        cg = 0.66 * grain;
+        cb = 0.38 * grain;
       } else if (material === 'wet_clay') {
         // Base dry mineral tone (wet-sand shader darkens smoothly using state.y wetness)
         const grain = 0.90 + grainHash * 0.18;
@@ -688,12 +706,16 @@ export class MlsMpmEngine {
     this.device.queue.writeBuffer(this.particleAuxBuffer, 0, particleAux);
   }
 
-  public step(substeps = 3, dt = 0.0085): void {
-    this.frameCounter = (this.frameCounter + 1) >>> 0;
-    this.simTimeSec += substeps * dt;
+  public step(substeps?: number, dt?: number): void {
+    const resolvedSubsteps = substeps ?? (this.gridRes >= 64 ? 4 : 3);
+    const resolvedDt = dt ?? 0.0255 / resolvedSubsteps;
+    const gridScale = this.gridRes / GRID_RES;
 
-    // Row 0 (Byte 0..15): meta
-    this.uniformU32[0] = GRID_RES;
+    this.frameCounter = (this.frameCounter + 1) >>> 0;
+    this.simTimeSec += resolvedSubsteps * resolvedDt;
+
+    // Row 0 (Byte 0..15): simMeta
+    this.uniformU32[0] = this.gridRes;
     this.uniformU32[1] = this.particleCount;
     this.uniformU32[2] = this.vesselType === 'hourglass' ? 1 : 0;
     this.uniformU32[3] = TERRAIN_TO_U32[this.terrainType];
@@ -704,11 +726,11 @@ export class MlsMpmEngine {
     this.uniformU32[6] = this.sisyphusEnabled ? 1 : 0;
     this.uniformU32[7] = this.frameCounter;
 
-    // Row 2 (Byte 32..47): sim
-    this.uniformF32[8] = dt;
-    this.uniformF32[9] = this.gravity[0];
-    this.uniformF32[10] = this.gravity[1];
-    this.uniformF32[11] = this.gravity[2];
+    // Row 2 (Byte 32..47): sim (gravity scaled to active grid resolution for identical world acceleration)
+    this.uniformF32[8] = resolvedDt;
+    this.uniformF32[9] = this.gravity[0] * gridScale;
+    this.uniformF32[10] = this.gravity[1] * gridScale;
+    this.uniformF32[11] = this.gravity[2] * gridScale;
 
     // Row 3 (Byte 48..63): vesselDims
     this.uniformF32[12] = VESSEL_DIMENSIONS.boxHalfExtent;
@@ -728,10 +750,10 @@ export class MlsMpmEngine {
     this.uniformF32[22] = WATERFALL_CONFIG.emitterPos[2];
     this.uniformF32[23] = WATERFALL_CONFIG.emitterRadius;
 
-    // Row 6 (Byte 96..111): wfVelDrain
-    this.uniformF32[24] = WATERFALL_CONFIG.emitterVel[0];
-    this.uniformF32[25] = WATERFALL_CONFIG.emitterVel[1];
-    this.uniformF32[26] = WATERFALL_CONFIG.emitterVel[2];
+    // Row 6 (Byte 96..111): wfVelDrain (scaled to grid resolution so arc matches 48³ & 64³)
+    this.uniformF32[24] = WATERFALL_CONFIG.emitterVel[0] * gridScale;
+    this.uniformF32[25] = WATERFALL_CONFIG.emitterVel[1] * gridScale;
+    this.uniformF32[26] = WATERFALL_CONFIG.emitterVel[2] * gridScale;
     this.uniformF32[27] = WATERFALL_CONFIG.drainMaxY;
 
     // Row 7 (Byte 112..127): wfDrain
@@ -760,12 +782,12 @@ export class MlsMpmEngine {
 
     this.device.queue.writeBuffer(this.uniformBuffer, 0, this.uniformData);
 
-    const gridGroups = Math.ceil(GRID_CELL_COUNT / 64);
+    const gridGroups = Math.ceil(this.gridCellCount / 64);
     const particleGroups = Math.ceil(this.particleCount / 64);
 
     const encoder = this.device.createCommandEncoder({ label: 'mls-mpm-frame' });
 
-    for (let s = 0; s < substeps; s++) {
+    for (let s = 0; s < resolvedSubsteps; s++) {
       const clearPass = encoder.beginComputePass();
       clearPass.setPipeline(this.clearPipeline);
       clearPass.setBindGroup(0, this.bindGroup);

@@ -12,6 +12,7 @@
   </head>
   <body>
     <div id="viewport"></div>
+    <div id="transition-veil" class="transition-veil" aria-hidden="true"></div>
 
     <aside id="hud" class="hud">
       <header class="hud-header">
@@ -71,10 +72,11 @@
           <div class="control-group">
             <label for="count-select">Particles</label>
             <select id="count-select">
-              <option value="25000">25k (Fast)</option>
+              <option value="25000">25k (Low)</option>
               <option value="50000" selected>50k (Balanced)</option>
-              <option value="100000">100k (Dense)</option>
-              <option value="160000">160k (Ultra)</option>
+              <option value="80000">80k (High)</option>
+              <option value="120000">120k (Ultra)</option>
+              <option value="160000">160k (Extreme)</option>
             </select>
           </div>
 

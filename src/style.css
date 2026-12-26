@@ -385,6 +385,20 @@ button.primary:hover {
   border-top: 1px solid var(--panel-divider);
 }
 
+.transition-veil {
+  position: fixed;
+  inset: 0;
+  background: #0b0e14;
+  opacity: 0;
+  pointer-events: none;
+  z-index: 12;
+  transition: opacity 0.22s ease;
+}
+
+.transition-veil.active {
+  opacity: 0.42;
+}
+
 .error-overlay {
   position: fixed;
   inset: 0;

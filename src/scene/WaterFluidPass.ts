@@ -119,6 +119,9 @@ export class WaterFluidPass {
 
   private rtWidth: number;
   private rtHeight: number;
+  private fluidWidth: number;
+  private fluidHeight: number;
+  private ssfrScale: number;
 
   constructor(
     renderer: THREE.WebGPURenderer,
@@ -135,7 +138,10 @@ export class WaterFluidPass {
     const dpr = renderer.getPixelRatio();
     this.rtWidth = Math.max(1, Math.floor(width * dpr));
     this.rtHeight = Math.max(1, Math.floor(height * dpr));
-    this.uTexelSize.value.set(1 / this.rtWidth, 1 / this.rtHeight);
+    this.ssfrScale = getQualityTier(quality).ssfrScale;
+    this.fluidWidth = Math.max(1, Math.round(this.rtWidth * this.ssfrScale));
+    this.fluidHeight = Math.max(1, Math.round(this.rtHeight * this.ssfrScale));
+    this.uTexelSize.value.set(1 / this.fluidWidth, 1 / this.fluidHeight);
 
     // 1. Opaque scene render target (linear HDR + hardware depth texture)
     const bgDepthTexture = new THREE.DepthTexture(this.rtWidth, this.rtHeight);
@@ -152,8 +158,8 @@ export class WaterFluidPass {
     });
     this.bgTarget.texture.name = 'SSFR_BgColor';
 
-    // 2. Water depth target: RGBA16F = (linearViewDist, foamSpeed, coverage=1, 1)
-    this.waterDepthTarget = new THREE.RenderTarget(this.rtWidth, this.rtHeight, {
+    // 2. Water depth target: RGBA16F = (linearViewDist, foamSpeed, coverage=1, 1) — scaled by ssfrScale
+    this.waterDepthTarget = new THREE.RenderTarget(this.fluidWidth, this.fluidHeight, {
       type: THREE.HalfFloatType,
       format: THREE.RGBAFormat,
       minFilter: THREE.NearestFilter,
@@ -164,7 +170,7 @@ export class WaterFluidPass {
     this.waterDepthTarget.texture.name = 'SSFR_WaterDepth';
 
     // 3. Water additive thickness target: RGBA16F = (opticalThickness, foamAccum, 0, 1)
-    this.waterThicknessTarget = new THREE.RenderTarget(this.rtWidth, this.rtHeight, {
+    this.waterThicknessTarget = new THREE.RenderTarget(this.fluidWidth, this.fluidHeight, {
       type: THREE.HalfFloatType,
       format: THREE.RGBAFormat,
       minFilter: THREE.LinearFilter,
@@ -175,7 +181,7 @@ export class WaterFluidPass {
     this.waterThicknessTarget.texture.name = 'SSFR_WaterThickness';
 
     // 4. Separable bilateral blur ping-pong targets
-    this.blurTempTarget = new THREE.RenderTarget(this.rtWidth, this.rtHeight, {
+    this.blurTempTarget = new THREE.RenderTarget(this.fluidWidth, this.fluidHeight, {
       type: THREE.HalfFloatType,
       format: THREE.RGBAFormat,
       minFilter: THREE.NearestFilter,
@@ -185,7 +191,7 @@ export class WaterFluidPass {
     });
     this.blurTempTarget.texture.name = 'SSFR_BlurTemp';
 
-    this.blurDepthTarget = new THREE.RenderTarget(this.rtWidth, this.rtHeight, {
+    this.blurDepthTarget = new THREE.RenderTarget(this.fluidWidth, this.fluidHeight, {
       type: THREE.HalfFloatType,
       format: THREE.RGBAFormat,
       minFilter: THREE.NearestFilter,
@@ -694,6 +700,21 @@ export class WaterFluidPass {
     this.uBlurRadius.value = taps;
     // Scale stride gently so lower tap counts still bridge inter-particle gaps cleanly
     this.uBlurStepScale.value = taps <= 5 ? 1.55 : taps <= 8 ? 1.35 : 1.2;
+
+    if (Math.abs(tier.ssfrScale - this.ssfrScale) > 1e-4) {
+      this.ssfrScale = tier.ssfrScale;
+      this.applyFluidSize();
+    }
+  }
+
+  private applyFluidSize(): void {
+    this.fluidWidth = Math.max(1, Math.round(this.rtWidth * this.ssfrScale));
+    this.fluidHeight = Math.max(1, Math.round(this.rtHeight * this.ssfrScale));
+    this.uTexelSize.value.set(1 / this.fluidWidth, 1 / this.fluidHeight);
+    this.waterDepthTarget.setSize(this.fluidWidth, this.fluidHeight);
+    this.waterThicknessTarget.setSize(this.fluidWidth, this.fluidHeight);
+    this.blurTempTarget.setSize(this.fluidWidth, this.fluidHeight);
+    this.blurDepthTarget.setSize(this.fluidWidth, this.fluidHeight);
   }
 
   public resize(width: number, height: number): void {
@@ -704,17 +725,13 @@ export class WaterFluidPass {
 
     this.rtWidth = w;
     this.rtHeight = h;
-    this.uTexelSize.value.set(1 / w, 1 / h);
 
     if (this.bgTarget.depthTexture?.image) {
       this.bgTarget.depthTexture.image.width = w;
       this.bgTarget.depthTexture.image.height = h;
     }
     this.bgTarget.setSize(w, h);
-    this.waterDepthTarget.setSize(w, h);
-    this.waterThicknessTarget.setSize(w, h);
-    this.blurTempTarget.setSize(w, h);
-    this.blurDepthTarget.setSize(w, h);
+    this.applyFluidSize();
   }
 
   public render(

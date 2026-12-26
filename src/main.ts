@@ -104,10 +104,22 @@ async function bootstrap(): Promise<void> {
   const btnReset = requireEl<HTMLButtonElement>('btn-reset');
   const btnDropMarble = requireEl<HTMLButtonElement>('btn-drop-marble');
 
-  // Indicator & error overlay
+  // Indicator, transition veil & error overlay
   const brushIndicator = requireEl<HTMLElement>('brush-indicator');
+  const transitionVeil = document.getElementById('transition-veil');
   const errorOverlay = requireEl<HTMLElement>('error-overlay');
   const errorMessage = requireEl<HTMLElement>('error-message');
+
+  let veilTimer: number | null = null;
+  const flashTransitionVeil = (durationMs = 240): void => {
+    if (!transitionVeil) return;
+    transitionVeil.classList.add('active');
+    if (veilTimer !== null) window.clearTimeout(veilTimer);
+    veilTimer = window.setTimeout(() => {
+      transitionVeil.classList.remove('active');
+      veilTimer = null;
+    }, durationMs);
+  };
 
   // Populate all 6 registry-driven <select> elements
   populateSelect(presetSelect, WORLD_PRESETS);
@@ -164,9 +176,11 @@ async function bootstrap(): Promise<void> {
 
   try {
     const app = await GlassWorldApp.create(viewport, {
-      onStats: ({ fps, particles, fluidMode }) => {
+      onStats: ({ fps, particles, displayedSandGrains, gridRes, fluidMode }) => {
         const modeLabel = fluidMode === 'ssfr' ? 'SSFR' : 'Droplets';
-        statsEl.textContent = `${fps} fps · ${Math.round(particles / 1000)}k · ${modeLabel}`;
+        const simK = Math.round(particles / 1000);
+        const dispK = Math.round(displayedSandGrains / 1000);
+        statsEl.textContent = `${fps} fps · ${simK}k→${dispK}k · ${gridRes}³ · ${modeLabel}`;
       },
       onStateChange: (state) => {
         syncHudFromState(state);
@@ -178,6 +192,7 @@ async function bootstrap(): Promise<void> {
     // World section
     presetSelect.addEventListener('change', () => {
       if (isWorldPresetId(presetSelect.value)) {
+        flashTransitionVeil(240);
         app.applyWorldPreset(presetSelect.value);
       }
     });

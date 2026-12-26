@@ -21,6 +21,7 @@ export interface WorldPreset {
   cutawayEnabled: boolean;
   ledAccent: boolean;
   cameraPos: [number, number, number];
+  keyLightPos: [number, number, number];
 }
 
 /**
@@ -42,6 +43,7 @@ export const WORLD_PRESETS: readonly WorldPreset[] = [
     cutawayEnabled: false,
     ledAccent: false,
     cameraPos: [2.35, 0.95, 2.90],
+    keyLightPos: [3.5, 5.0, 3.8],
   },
   {
     id: 'waterfall_canyon',
@@ -57,21 +59,23 @@ export const WORLD_PRESETS: readonly WorldPreset[] = [
     cutawayEnabled: false,
     ledAccent: false,
     cameraPos: [1.75, 1.18, 3.50],
+    keyLightPos: [3.4, 5.2, 3.6],
   },
   {
     id: 'marble_dunes',
     label: 'Kinetic Marble Dunes',
     description:
-      'Steel and glass 3D marbles rolling over sculpted dunes, carving sand grooves and splashing into a side pool',
+      'Steel and glass 3D marbles plowing sweeping Sisyphus spiral grooves through cohesive kinetic sand under raking light',
     vessel: 'terrarium',
     terrain: 'marble_dunes',
-    material: 'sand_and_water',
+    material: 'kinetic_sand',
     waterfallEnabled: false,
     marblesEnabled: true,
     sisyphusEnabled: true,
     cutawayEnabled: false,
     ledAccent: false,
-    cameraPos: [2.55, 2.05, 2.95],
+    cameraPos: [2.15, 2.35, 2.55],
+    keyLightPos: [-4.6, 1.45, -2.0],
   },
   {
     id: 'sand_and_water',
@@ -87,6 +91,7 @@ export const WORLD_PRESETS: readonly WorldPreset[] = [
     cutawayEnabled: false,
     ledAccent: false,
     cameraPos: [2.65, 1.60, 3.10],
+    keyLightPos: [3.5, 5.2, 3.8],
   },
   {
     id: 'layered_strata',
@@ -102,6 +107,7 @@ export const WORLD_PRESETS: readonly WorldPreset[] = [
     cutawayEnabled: true,
     ledAccent: false,
     cameraPos: [2.50, 1.45, 3.15],
+    keyLightPos: [4.2, 2.6, 3.0],
   },
 ] as const;
 

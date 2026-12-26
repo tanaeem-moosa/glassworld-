@@ -2,6 +2,7 @@ export type MaterialPresetId =
   | 'sand_and_water'
   | 'layered_strata'
   | 'desert_sand'
+  | 'kinetic_sand'
   | 'ocean_water'
   | 'wet_clay'
   | 'waterfall_mix';
@@ -31,6 +32,11 @@ export const MATERIAL_PRESETS: readonly MaterialPreset[] = [
     id: 'desert_sand',
     label: 'Dry Golden Sand',
     description: 'Cohesionless granular sand with natural ~32° angle of repose',
+  },
+  {
+    id: 'kinetic_sand',
+    label: 'Kinetic Sculpting Sand',
+    description: 'Cohesive fine sand that holds crisp carved marble grooves and Sisyphus spiral ridges',
   },
   {
     id: 'ocean_water',
@@ -108,7 +114,16 @@ export type QualityTierId = 'low' | 'balanced' | 'high' | 'ultra';
 export interface QualityTierInfo {
   id: QualityTierId;
   label: string;
+  /** Physics MPM particle count. */
   particleCount: number;
+  /** 3D MPM simulation grid resolution (48 or 64). */
+  gridRes: number;
+  /** Displayed fine micro-grains per sand particle (decoupled display resolution). */
+  visualSubGrains: number;
+  /** Surface Nets interior terrain mesh resolution (multiple of 4). */
+  terrainMeshRes: number;
+  /** SSFR fluid buffer scale relative to canvas size (0.7..1.0). */
+  ssfrScale: number;
   blurTaps: number;
   defaultFluidMode: FluidRenderMode;
   shadowMapSize: number;
@@ -117,32 +132,48 @@ export interface QualityTierInfo {
 export const QUALITY_TIERS: readonly QualityTierInfo[] = [
   {
     id: 'low',
-    label: 'Low (Fast / Deck)',
+    label: 'Low (25k→50k · 48³)',
     particleCount: 25000,
+    gridRes: 48,
+    visualSubGrains: 2,
+    terrainMeshRes: 52,
+    ssfrScale: 0.7,
     blurTaps: 4,
     defaultFluidMode: 'droplets',
     shadowMapSize: 512,
   },
   {
     id: 'balanced',
-    label: 'Balanced (Default)',
+    label: 'Balanced (50k→150k · 64³)',
     particleCount: 50000,
+    gridRes: 64,
+    visualSubGrains: 3,
+    terrainMeshRes: 72,
+    ssfrScale: 0.85,
     blurTaps: 7,
     defaultFluidMode: 'ssfr',
     shadowMapSize: 1024,
   },
   {
     id: 'high',
-    label: 'High (Dense)',
-    particleCount: 100000,
+    label: 'High (80k→240k · 64³)',
+    particleCount: 80000,
+    gridRes: 64,
+    visualSubGrains: 3,
+    terrainMeshRes: 76,
+    ssfrScale: 1.0,
     blurTaps: 10,
     defaultFluidMode: 'ssfr',
     shadowMapSize: 2048,
   },
   {
     id: 'ultra',
-    label: 'Ultra (Showcase)',
-    particleCount: 160000,
+    label: 'Ultra (120k→480k · 64³)',
+    particleCount: 120000,
+    gridRes: 64,
+    visualSubGrains: 4,
+    terrainMeshRes: 80,
+    ssfrScale: 1.0,
     blurTaps: 14,
     defaultFluidMode: 'ssfr',
     shadowMapSize: 2048,

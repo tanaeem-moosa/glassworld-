@@ -1,4 +1,5 @@
 import * as THREE from 'three/webgpu';
+import { float, length, positionWorld, smoothstep } from 'three/tsl';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { MlsMpmEngine } from '../sim/MlsMpmEngine.ts';
@@ -33,6 +34,8 @@ import { WaterFluidPass } from './WaterFluidPass.ts';
 export interface HudStats {
   fps: number;
   particles: number;
+  displayedSandGrains: number;
+  gridRes: number;
   fluidMode: FluidRenderMode;
 }
 
@@ -68,8 +71,8 @@ interface InternalWebGPUBackend {
 }
 
 const GRAVITY_MAGNITUDE = 28.0;
-const FLIP_DURATION_SEC = 0.85;
-const CAMERA_LERP_DURATION_SEC = 0.55;
+const FLIP_DURATION_SEC = 1.15;
+const CAMERA_LERP_DURATION_SEC = 0.72;
 const Z_AXIS = new THREE.Vector3(0, 0, 1);
 const WORLD_ORIGIN = new THREE.Vector3(0, 0, 0);
 
@@ -130,6 +133,7 @@ export class GlassWorldApp {
   private marbleStateAttr: THREE.StorageBufferAttribute | null = null;
 
   // Scene meshes inside worldRig
+  private sandGeo: THREE.OctahedronGeometry | null = null;
   private particleSphereGeo: THREE.IcosahedronGeometry | null = null;
   private sandMesh: THREE.InstancedMesh | null = null;
   private waterDropletMesh: THREE.InstancedMesh | null = null;
@@ -138,6 +142,7 @@ export class GlassWorldApp {
   private vesselHandle: VesselHandle | null = null;
   private vesselGlassObjects: THREE.Object3D[] = [];
   private vesselOpaqueObjects: THREE.Object3D[] = [];
+  private tabletopMesh: THREE.Mesh | null = null;
 
   // Screen-space refractive fluid pass
   private waterFluidPass: WaterFluidPass | null = null;
@@ -152,6 +157,9 @@ export class GlassWorldApp {
       ? 'low'
       : 'balanced';
   private particleCount = getQualityTier(this.quality).particleCount;
+  private gridRes = getQualityTier(this.quality).gridRes;
+  private visualSubGrains = getQualityTier(this.quality).visualSubGrains;
+  private terrainMeshRes = getQualityTier(this.quality).terrainMeshRes;
   private tool: InteractionToolId = 'orbit';
   private fluidMode: FluidRenderMode = getQualityTier(this.quality).defaultFluidMode;
   private cutawayEnabled = WORLD_PRESETS[0].cutawayEnabled;
@@ -172,12 +180,15 @@ export class GlassWorldApp {
   private flipAnimElapsed = 0;
   private flipAnimActive = false;
 
-  // Smooth camera transition on world preset changes
+  // Smooth camera & key-light transition on world preset changes
   private cameraLerpActive = false;
   private cameraLerpElapsed = 0;
   private readonly cameraStartPos = new THREE.Vector3();
   private readonly cameraTargetPos = new THREE.Vector3();
   private readonly controlsStartTarget = new THREE.Vector3();
+  private readonly keyLightStartPos = new THREE.Vector3();
+  private readonly keyLightTargetPos = new THREE.Vector3();
+  private keyLightLerpActive = false;
 
   // Interactive 3D brush state
   private brushPointerActive = false;
@@ -253,10 +264,15 @@ export class GlassWorldApp {
     this.controls.target.set(0, 0, 0);
     this.controls.addEventListener('start', this.handleControlsStart);
 
-    // Studio lighting rig matching particleMaterials & WaterFluidPass light vectors
+    // Studio lighting rig tailored per preset (defaults to hero preset keyLightPos)
     const initialTier = getQualityTier(this.quality);
     this.keyLight = new THREE.DirectionalLight(0xfff5e4, 2.4);
-    this.keyLight.position.set(3.5, 5.5, 4.0);
+    this.keyLight.position.set(
+      heroPreset.keyLightPos[0],
+      heroPreset.keyLightPos[1],
+      heroPreset.keyLightPos[2],
+    );
+    this.keyLightTargetPos.copy(this.keyLight.position);
     this.keyLight.castShadow = true;
     this.keyLight.shadow.camera.left = -1.6;
     this.keyLight.shadow.camera.right = 1.6;
@@ -275,6 +291,24 @@ export class GlassWorldApp {
 
     const fillLight = new THREE.HemisphereLight(0xcbe2ff, 0x1a1612, 0.65);
     this.scene.add(fillLight);
+
+    // Subtle obsidian-slate studio tabletop with radial edge fade grounding the vessel & contact shadows
+    const tableGeo = new THREE.CircleGeometry(7.0, 64);
+    tableGeo.rotateX(-Math.PI / 2);
+    const tableMat = new THREE.MeshStandardNodeMaterial({
+      color: 0x10141c,
+      roughness: 0.72,
+      metalness: 0.18,
+      transparent: true,
+      depthWrite: true,
+    });
+    tableMat.opacityNode = float(1.0).sub(smoothstep(float(2.4), float(6.2), length(positionWorld.xz)));
+    const tableMesh = new THREE.Mesh(tableGeo, tableMat);
+    tableMesh.position.y = -0.955;
+    tableMesh.receiveShadow = true;
+    tableMesh.name = 'studio-tabletop';
+    this.tabletopMesh = tableMesh;
+    this.scene.add(tableMesh);
 
     this.worldRig = new THREE.Group();
     this.worldRig.name = 'world-rig';
@@ -409,7 +443,7 @@ export class GlassWorldApp {
       this.marbleMesh.visible = this.marblesEnabled;
     }
 
-    this.startCameraTransition(next.cameraPos);
+    this.startCameraTransition(next.cameraPos, next.keyLightPos);
     this.resetEngineScene();
     this.notifyStateChange();
   }
@@ -461,11 +495,25 @@ export class GlassWorldApp {
       this.keyLight.shadow.map = null;
     }
 
-    // Update fluid mode and SSFR blur quality
+    // Update fluid mode and SSFR blur/scale quality
     this.fluidMode = tier.defaultFluidMode;
     this.waterFluidPass?.setQuality(tier.id);
 
-    if (tier.particleCount !== this.particleCount) {
+    const simChanged =
+      tier.particleCount !== this.particleCount ||
+      tier.gridRes !== this.gridRes ||
+      tier.visualSubGrains !== this.visualSubGrains;
+    const terrainResChanged = tier.terrainMeshRes !== this.terrainMeshRes;
+
+    this.gridRes = tier.gridRes;
+    this.visualSubGrains = tier.visualSubGrains;
+    this.terrainMeshRes = tier.terrainMeshRes;
+
+    if (terrainResChanged) {
+      this.rebuildTerrain();
+    }
+
+    if (simChanged) {
       this.particleCount = tier.particleCount;
       this.rebuildSimulationResources(this.particleCount);
       this.resetEngineScene();
@@ -590,6 +638,13 @@ export class GlassWorldApp {
     canvas.removeEventListener('pointermove', this.handlePointerMove);
     canvas.removeEventListener('pointerup', this.handlePointerUp);
     canvas.removeEventListener('pointerleave', this.handlePointerUp);
+
+    if (this.tabletopMesh) {
+      this.scene.remove(this.tabletopMesh);
+      this.tabletopMesh.geometry.dispose();
+      (this.tabletopMesh.material as THREE.Material).dispose();
+      this.tabletopMesh = null;
+    }
     canvas.removeEventListener('pointercancel', this.handlePointerUp);
 
     this.disposeSimulationResources();
@@ -654,7 +709,7 @@ export class GlassWorldApp {
       this.terrainMesh = null;
     }
 
-    const mesh = buildTerrainMesh(this.vessel, this.terrain, this.cutaway);
+    const mesh = buildTerrainMesh(this.vessel, this.terrain, this.cutaway, this.terrainMeshRes);
     if (mesh) {
       this.terrainMesh = mesh;
       this.worldRig.add(mesh);
@@ -698,6 +753,11 @@ export class GlassWorldApp {
       this.waterDropletMesh.dispose();
       (this.waterDropletMesh.material as THREE.Material).dispose();
       this.waterDropletMesh = null;
+    }
+
+    if (this.sandGeo) {
+      this.sandGeo.dispose();
+      this.sandGeo = null;
     }
 
     if (this.particleSphereGeo) {
@@ -764,11 +824,19 @@ export class GlassWorldApp {
     this.stateAttr = stateAttr;
     this.marbleStateAttr = marbleStateAttr;
 
-    // Instanced particle meshes (geometry does not need manual setAttribute; TSL reads attributes directly)
+    // Decoupled fine display sand geometry (visualSubGrains micro-grains per physics particle)
+    this.sandGeo = new THREE.OctahedronGeometry(1, 0);
     this.particleSphereGeo = new THREE.IcosahedronGeometry(1, 1);
 
-    const sandMaterial = createSandMaterial(posRadAttr, colMatAttr, stateAttr, this.cutaway);
-    const sandMesh = new THREE.InstancedMesh(this.particleSphereGeo, sandMaterial, particleCount);
+    const displayedSandCount = particleCount * this.visualSubGrains;
+    const sandMaterial = createSandMaterial(
+      posRadAttr,
+      colMatAttr,
+      stateAttr,
+      this.cutaway,
+      this.visualSubGrains,
+    );
+    const sandMesh = new THREE.InstancedMesh(this.sandGeo, sandMaterial, displayedSandCount);
     fillIdentityInstanceMatrices(sandMesh);
     sandMesh.castShadow = true;
     sandMesh.receiveShadow = true;
@@ -808,13 +876,18 @@ export class GlassWorldApp {
     this.marbleMesh = marbleMesh;
     this.worldRig.add(marbleMesh);
 
-    // Initialize MLS-MPM GPU compute engine on shared buffers
-    this.engine = new MlsMpmEngine(this.device, particleCount, {
-      posRadBuffer,
-      colMatBuffer,
-      stateBuffer,
-      marbleStateBuffer,
-    });
+    // Initialize MLS-MPM GPU compute engine on shared buffers at active gridRes
+    this.engine = new MlsMpmEngine(
+      this.device,
+      particleCount,
+      {
+        posRadBuffer,
+        colMatBuffer,
+        stateBuffer,
+        marbleStateBuffer,
+      },
+      this.gridRes,
+    );
 
     // Build SSFR pipeline if needed (with safe fallback to droplets)
     if (this.fluidMode === 'ssfr') {
@@ -880,12 +953,25 @@ export class GlassWorldApp {
     this.updateLocalGravity();
   }
 
-  private startCameraTransition(targetPos: readonly [number, number, number]): void {
+  private startCameraTransition(
+    targetPos: readonly [number, number, number],
+    targetKeyLightPos?: readonly [number, number, number],
+  ): void {
     this.cameraStartPos.copy(this.camera.position);
     this.cameraTargetPos.set(targetPos[0], targetPos[1], targetPos[2]);
     this.controlsStartTarget.copy(this.controls.target);
     this.cameraLerpElapsed = 0;
     this.cameraLerpActive = true;
+
+    if (targetKeyLightPos) {
+      this.keyLightStartPos.copy(this.keyLight.position);
+      this.keyLightTargetPos.set(
+        targetKeyLightPos[0],
+        targetKeyLightPos[1],
+        targetKeyLightPos[2],
+      );
+      this.keyLightLerpActive = true;
+    }
   }
 
   private notifyStateChange(): void {
@@ -933,14 +1019,20 @@ export class GlassWorldApp {
   }
 
   private updateCameraTransition(dtSec: number): void {
-    if (!this.cameraLerpActive) return;
+    if (!this.cameraLerpActive && !this.keyLightLerpActive) return;
     this.cameraLerpElapsed += dtSec;
     const t = Math.min(1.0, this.cameraLerpElapsed / CAMERA_LERP_DURATION_SEC);
     const eased = easeOutCubic(t);
-    this.camera.position.lerpVectors(this.cameraStartPos, this.cameraTargetPos, eased);
-    this.controls.target.lerpVectors(this.controlsStartTarget, WORLD_ORIGIN, eased);
+    if (this.cameraLerpActive) {
+      this.camera.position.lerpVectors(this.cameraStartPos, this.cameraTargetPos, eased);
+      this.controls.target.lerpVectors(this.controlsStartTarget, WORLD_ORIGIN, eased);
+    }
+    if (this.keyLightLerpActive) {
+      this.keyLight.position.lerpVectors(this.keyLightStartPos, this.keyLightTargetPos, eased);
+    }
     if (t >= 1.0) {
       this.cameraLerpActive = false;
+      this.keyLightLerpActive = false;
     }
   }
 
@@ -1042,6 +1134,8 @@ export class GlassWorldApp {
         this.onStats?.({
           fps,
           particles: this.particleCount,
+          displayedSandGrains: this.particleCount * this.visualSubGrains,
+          gridRes: this.gridRes,
           fluidMode: this.fluidMode,
         });
         this.fpsFrames = 0;
@@ -1079,7 +1173,7 @@ export class GlassWorldApp {
       }
 
       if (!this.paused && this.engine) {
-        this.engine.step(3, 0.0085);
+        this.engine.step();
       }
 
       this.controls.update();

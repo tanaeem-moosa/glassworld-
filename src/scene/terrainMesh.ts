@@ -1,5 +1,15 @@
 import * as THREE from 'three/webgpu';
-import { positionWorld } from 'three/tsl';
+import {
+  clamp as tslClamp,
+  cos,
+  float,
+  mix,
+  normalWorld,
+  positionWorld,
+  sin,
+  smoothstep as tslSmoothstep,
+  vertexColor,
+} from 'three/tsl';
 import type { UniformNode } from 'three/webgpu';
 import {
   terrainNormal,
@@ -230,19 +240,19 @@ function computeTerrainColor(
     const poolFactor = smoothstep(0.52, 0.08, poolDist);
     const elev = smoothstep(-0.74, -0.40, y);
 
-    // Cool slate trough (#4e5a65) <-> warm travertine limestone (#a69b88) <-> pale crest (#c9bea9)
-    r = lerp(0.46, 0.68, elev);
-    g = lerp(0.47, 0.64, elev);
-    b = lerp(0.48, 0.56, elev);
+    // Deep obsidian / charcoal-slate basin (#222833 <-> #323a48) so carved golden sand grooves pop dramatically
+    r = lerp(0.13, 0.20, elev);
+    g = lerp(0.16, 0.23, elev);
+    b = lerp(0.20, 0.28, elev);
 
-    r = lerp(r, 0.78, contour * 0.28);
-    g = lerp(g, 0.74, contour * 0.28);
-    b = lerp(b, 0.66, contour * 0.28);
+    r = lerp(r, 0.24, contour * 0.22);
+    g = lerp(g, 0.28, contour * 0.22);
+    b = lerp(b, 0.34, contour * 0.22);
 
-    // Slate-teal tint in the recessed side pool basin
-    r = lerp(r, 0.30, poolFactor * 0.55);
-    g = lerp(g, 0.39, poolFactor * 0.55);
-    b = lerp(b, 0.45, poolFactor * 0.55);
+    // Subtle deep slate-teal tint in the recessed side pool basin
+    r = lerp(r, 0.11, poolFactor * 0.55);
+    g = lerp(g, 0.20, poolFactor * 0.55);
+    b = lerp(b, 0.27, poolFactor * 0.55);
 
     // Subtle slope shading for tactile ridge readability
     const slopeShade = lerp(0.86, 1.03, smoothstep(0.45, 0.95, ny));
@@ -621,12 +631,18 @@ export function buildTerrainMesh(
   vessel: VesselId,
   terrain: TerrainId,
   cutaway: CutawayUniforms,
+  gridRes = 72,
 ): THREE.Mesh | null {
   if (terrain === 'none') {
     return null;
   }
 
-  const extracted = extractTerrainSurfaceNets(vessel, terrain, GRID_RES);
+  // Surface Nets brick culling requires gridRes to be a multiple of BRICK_SIZE (4)
+  const resolvedRes = Math.max(
+    BRICK_SIZE * 8,
+    Math.round(gridRes / BRICK_SIZE) * BRICK_SIZE,
+  );
+  const extracted = extractTerrainSurfaceNets(vessel, terrain, resolvedRes);
   if (extracted.vertexCount === 0 || extracted.triangleCount === 0) {
     return null;
   }
@@ -639,14 +655,36 @@ export function buildTerrainMesh(
   geometry.computeBoundingBox();
   geometry.computeBoundingSphere();
 
+  // Procedural 3D TSL rock micro-detail (eliminates smooth clay/blocky banding)
+  const wp = positionWorld;
+  const strataWave = sin(wp.y.mul(42.0).add(sin(wp.x.mul(13.0)).mul(0.85)).add(cos(wp.z.mul(11.0)).mul(0.75)))
+    .mul(0.5)
+    .add(0.5);
+  const microGrain = sin(wp.x.mul(57.0).add(wp.y.mul(49.0)))
+    .mul(cos(wp.z.mul(63.0).sub(wp.y.mul(37.0))))
+    .mul(0.5)
+    .add(0.5);
+  const crevice = tslSmoothstep(float(0.15), float(0.85), strataWave.mul(0.65).add(microGrain.mul(0.35)));
+  const slopeAO = mix(float(0.76), float(1.04), tslClamp(normalWorld.y.mul(0.5).add(0.5), float(0.0), float(1.0)));
+  const rockMod = mix(float(0.76), float(1.12), crevice).mul(slopeAO);
+
+  const baseRoughness =
+    terrain === 'waterfall_canyon'
+      ? mix(float(0.30), float(0.62), crevice)
+      : terrain === 'hourglass_terraces'
+        ? mix(float(0.68), float(0.92), crevice)
+        : mix(float(0.62), float(0.88), crevice);
+
   const material = new THREE.MeshStandardNodeMaterial({
     vertexColors: true,
-    roughness: terrain === 'waterfall_canyon' ? 0.45 : 0.82,
-    metalness: 0.05,
+    roughness: 0.78,
+    metalness: terrain === 'waterfall_canyon' ? 0.08 : 0.04,
     side: THREE.DoubleSide,
     shadowSide: THREE.FrontSide,
     maskNode: createCutawayMaskNode(cutaway),
   });
+  material.colorNode = vertexColor().rgb.mul(rockMod);
+  material.roughnessNode = baseRoughness;
 
   const mesh = new THREE.Mesh(geometry, material);
   mesh.castShadow = true;

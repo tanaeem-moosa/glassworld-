@@ -116,10 +116,8 @@ export interface MarbleSpawn {
  * Every spawn satisfies worldObstacleSDF(x, y, z, 'terrarium', 'marble_dunes') < -(radius + 0.04).
  */
 export const MARBLE_SPAWNS: readonly MarbleSpawn[] = [
-  { pos: [-0.50, 0.08, -0.38], radius: 0.115, matType: 0 },
-  { pos: [-0.42, 0.04, 0.34], radius: 0.105, matType: 1 },
-  { pos: [0.06, -0.02, -0.44], radius: 0.095, matType: 0 },
-  { pos: [0.34, -0.06, 0.24], radius: 0.110, matType: 1 },
+  { pos: [-0.44, -0.14, -0.24], radius: 0.118, matType: 0 },
+  { pos: [0.42, -0.14, 0.26], radius: 0.106, matType: 1 },
 ] as const;
 
 // ---------------------------------------------------------------------------

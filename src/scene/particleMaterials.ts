@@ -25,6 +25,7 @@ import {
   step,
   storage,
   transformNormalToView,
+  uint,
   uniform,
   vec3,
 } from 'three/tsl';
@@ -73,37 +74,56 @@ export function createSandMaterial(
   colMatAttr: THREE.StorageInstancedBufferAttribute,
   stateAttr: THREE.StorageInstancedBufferAttribute,
   cutaway: CutawayUniforms,
+  visualSubGrains = 1,
 ): THREE.MeshPhysicalNodeMaterial {
-  const posRad = instancedBufferAttribute<'vec4'>(posRadAttr, 'vec4');
-  const colMat = instancedBufferAttribute<'vec4'>(colMatAttr, 'vec4');
-  const state = instancedBufferAttribute<'vec4'>(stateAttr, 'vec4');
+  const subCount = Math.max(1, Math.floor(visualSubGrains));
+  const posRadBuf = storage(posRadAttr, 'vec4').toReadOnly();
+  const colMatBuf = storage(colMatAttr, 'vec4').toReadOnly();
+  const stateBuf = storage(stateAttr, 'vec4').toReadOnly();
+
+  const pIdx = uint(instanceIndex).div(uint(subCount));
+  const subIdx = float(uint(instanceIndex).mod(uint(subCount)));
+
+  const posRad = posRadBuf.element(pIdx);
+  const colMat = colMatBuf.element(pIdx);
+  const state = stateBuf.element(pIdx);
 
   // state.x: 0.0 = water, 1.0 = sand
   const isSand = step(float(0.5), state.x);
   const wetness = clamp(state.y, float(0.0), float(1.0));
+  // Kinetic sculpting sand sits at wetness ~0.44; keep it warm golden desert sand and darken above 0.48
+  const wetVisual = smoothstep(float(0.48), float(0.95), wetness);
   const grainHash = clamp(state.w, float(0.0), float(1.0));
 
   const material = new THREE.MeshPhysicalNodeMaterial();
 
-  // Collapse water particles to zero scale so only sand grains rasterize
-  const renderRadius = posRad.w.mul(isSand);
-  material.positionNode = positionLocal.mul(renderRadius).add(posRad.xyz);
+  // Decoupled fine visual sub-grains: cluster tight micro-grains around each physics particle
+  const subAngle = grainHash.mul(6.2831853).add(subIdx.mul(2.0943951));
+  const subElev = sin(subIdx.mul(3.71).add(grainHash.mul(19.1))).mul(0.55);
+  const subScale = subCount > 1 ? float(0.56) : float(1.0);
+  const subOffsetDist = subCount > 1 ? posRad.w.mul(0.56) : float(0.0);
+  const subOffset = vec3(cos(subAngle), subElev, sin(subAngle)).mul(subOffsetDist);
 
-  // Subtle height/cavity AO + per-grain mineral tone variation
-  const heightAO = mix(float(0.80), float(1.0), smoothstep(float(-0.85), float(0.75), posRad.y));
-  const grainTone = mix(float(0.94), float(1.06), grainHash);
+  // Collapse water particles to zero scale so only sand grains rasterize
+  const renderRadius = posRad.w.mul(subScale).mul(isSand);
+  material.positionNode = positionLocal.mul(renderRadius).add(posRad.xyz).add(subOffset);
+
+  // Deeper height/cavity AO so carved Sisyphus marble trenches pop dramatically under raking light
+  const heightAO = mix(float(0.76), float(1.0), smoothstep(float(-0.85), float(0.65), posRad.y));
+  const subTone = mix(float(0.92), float(1.08), sin(subIdx.mul(12.7).add(grainHash.mul(41.3))).mul(0.5).add(0.5));
+  const grainTone = mix(float(0.93), float(1.07), grainHash).mul(subTone);
 
   // Grazing micro-contrast: dry sand catches slight dusty rim scatter; wet sand stays rich
   const ndotv = clamp(abs(dot(normalView, positionViewDirection)), float(0.0), float(1.0));
-  const grazing = pow(float(1.0).sub(ndotv), float(2.4));
+  const grazing = pow(float(1.0).sub(ndotv), float(2.2));
   const grazingContrast = mix(
-    float(1.0).add(grazing.mul(0.08)),
-    float(1.0).sub(grazing.mul(0.06)),
-    wetness,
+    float(1.0).add(grazing.mul(0.09)),
+    float(1.0).sub(grazing.mul(0.07)),
+    wetVisual,
   );
 
   // Wet-sand darkening (water film suppresses diffuse backscatter)
-  const wetDarken = mix(float(1.0), float(0.36), wetness);
+  const wetDarken = mix(float(1.0), float(0.36), wetVisual);
   material.colorNode = colMat.xyz
     .mul(heightAO)
     .mul(grainTone)
@@ -111,25 +131,26 @@ export function createSandMaterial(
     .mul(wetDarken);
 
   // Wet-sand specular response: matte dry silica -> slick wet film with clearcoat
-  material.roughnessNode = mix(float(0.86), float(0.16), wetness);
+  material.roughnessNode = mix(float(0.88), float(0.16), wetVisual);
   material.metalnessNode = float(0.02);
-  material.clearcoatNode = mix(float(0.0), float(0.85), wetness);
-  material.clearcoatRoughnessNode = mix(float(0.45), float(0.12), wetness);
+  material.clearcoatNode = mix(float(0.0), float(0.85), wetVisual);
+  material.clearcoatRoughnessNode = mix(float(0.45), float(0.12), wetVisual);
 
   // Sparkling silica micro-grain glints (crisp view-dependent sunlit quartz flecks on dry sand)
+  const sparkleHash = grainHash.add(subIdx.mul(0.3183)).fract();
   const microFacet = vec3(
-    sin(grainHash.mul(47.31).add(0.4)),
-    cos(grainHash.mul(73.19).add(1.2)).mul(0.6).add(0.4),
-    sin(grainHash.mul(29.87).add(2.3)),
+    sin(sparkleHash.mul(47.31).add(0.4)),
+    cos(sparkleHash.mul(73.19).add(1.2)).mul(0.6).add(0.4),
+    sin(sparkleHash.mul(29.87).add(2.3)),
   );
   const facetNormal = normalWorld.add(microFacet.mul(0.42)).normalize();
   const viewDirWorld = cameraPosition.sub(positionWorld).normalize();
   const halfVec = KEY_LIGHT_DIR.add(viewDirWorld).normalize();
   const glintAlign = max(dot(facetNormal, halfVec), float(0.0));
-  const glintGate = step(float(0.58), grainHash);
-  const dryBoost = mix(float(1.0), float(0.22), wetness);
+  const glintGate = step(float(0.58), sparkleHash);
+  const dryBoost = mix(float(1.0), float(0.22), wetVisual);
   const sunFacing = smoothstep(float(0.0), float(0.35), dot(normalWorld, KEY_LIGHT_DIR));
-  const sparkle = pow(glintAlign, float(88.0)).mul(glintGate).mul(dryBoost).mul(sunFacing).mul(0.55);
+  const sparkle = pow(glintAlign, float(92.0)).mul(glintGate).mul(dryBoost).mul(sunFacing).mul(0.52);
 
   material.emissiveNode = vec3(1.0, 0.94, 0.80).mul(sparkle);
 
