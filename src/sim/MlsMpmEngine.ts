@@ -43,8 +43,8 @@ const BRUSH_MODE_TO_F32: Record<InteractionToolId, number> = {
 };
 
 function computeMarbleInvMass(radius: number, matType: 0 | 1): number {
-  const baseMass = matType === 0 ? 360.0 : 150.0;
-  const scale = Math.pow(radius / 0.105, 3);
+  const baseMass = matType === 0 ? 180.0 : 90.0;
+  const scale = Math.pow(radius / 0.034, 3);
   return 1.0 / Math.max(baseMass * scale, 10.0);
 }
 
@@ -257,11 +257,11 @@ export class MlsMpmEngine {
     const radius =
       this.vesselType === 'hourglass'
         ? chosenMat === 0
-          ? 0.078
-          : 0.074
+          ? 0.032
+          : 0.030
         : chosenMat === 0
-          ? 0.108
-          : 0.102;
+          ? 0.036
+          : 0.032;
 
     // Deterministic spiral offset near upper open air, validated against worldObstacleSDF
     const angle = this.dropCounter * 2.3999632;
@@ -497,40 +497,40 @@ export class MlsMpmEngine {
             return [sx, sy, sz];
           });
         } else {
-          // Live waterfall seeding: upper pool + active cascade ribbons + plunge pool
+          // Live waterfall seeding: tucked upper spring + natural tier-hugging cascade + plunge lagoon
           const wRatio = (i - n * sandFraction) / Math.max(1, n * (1 - sandFraction));
-          if (wRatio < 0.30) {
-            // Upper Tier 1 feeder pool
+          if (wRatio < 0.28) {
+            // Upper Tier 1 spring pool
             pos = sampleValid(() => [
-              -0.78 + rand() * 0.46,
-              0.42 + rand() * 0.28,
-              (rand() * 2 - 1) * 0.24,
+              -0.78 + rand() * 0.36,
+              0.42 + rand() * 0.14,
+              (rand() * 2 - 1) * 0.16,
             ]);
-            vx = 4.2 + rand() * 1.4;
-            vy = -0.4;
-          } else if (wRatio < 0.64) {
-            // Active multi-tier cascade stream already in motion on frame 1
+            vx = 3.2 + rand() * 1.1;
+            vy = -0.35;
+            initialFoam = 0.06;
+          } else if (wRatio < 0.62) {
+            // Natural cascade hugging Tier 1 -> Tier 2 -> Tier 3 into the basin
             const streamT = rand();
             pos = sampleValid(() => {
-              const cx = -0.50 + streamT * 0.80 + (rand() - 0.5) * 0.09;
-              // Follow the 3 cliff drops cleanly above the lips from (x=-0.50, y=0.66) down to (x=+0.30, y=-0.50)
-              const archY = 0.66 - streamT * 1.16 + Math.sin(streamT * Math.PI * 3.0) * 0.035;
-              const cy = archY + (rand() - 0.5) * 0.10;
-              const cz = (rand() - 0.5) * (0.20 + streamT * 0.14);
+              const cx = -0.68 + streamT * 0.94 + (rand() - 0.5) * 0.06;
+              const archY = 0.46 - streamT * 1.08 + Math.sin(streamT * Math.PI * 3.0) * 0.03;
+              const cy = archY + (rand() - 0.5) * 0.06;
+              const cz = (rand() - 0.5) * (0.14 + streamT * 0.12);
               return [cx, cy, cz];
             });
-            vx = WATERFALL_CONFIG.emitterVel[0] * (0.75 + rand() * 0.35);
-            vy = -2.2 - streamT * 4.5;
-            initialFoam = 0.28 + streamT * 0.25;
+            vx = WATERFALL_CONFIG.emitterVel[0] * (0.72 + rand() * 0.28);
+            vy = -1.6 - streamT * 3.8;
+            initialFoam = 0.08 + streamT * 0.08;
           } else {
-            // Plunge basin pool priming the closed-loop drain
+            // Plunge basin lagoon priming the closed-loop drain
             pos = sampleValid(() => [
-              0.20 + rand() * (b - 0.22),
-              -0.75 + rand() * 0.24,
+              0.24 + rand() * (b - 0.26),
+              -0.76 + rand() * 0.20,
               (rand() * 2 - 1) * 0.56,
             ]);
-            vx = 0.8;
-            initialFoam = 0.12;
+            vx = 0.6;
+            initialFoam = 0.05;
           }
         }
       } else if (terrain === 'marble_dunes' && vessel === 'terrarium') {
@@ -554,8 +554,8 @@ export class MlsMpmEngine {
                   0.105 * (poolDist < 0.48 ? Math.pow(1 - poolDist / 0.48, 2) : 0),
               ),
             );
-            const layerDepth = material === 'kinetic_sand' ? 0.145 : poolDist < 0.32 ? 0.08 : 0.22;
-            const sy = hApprox + 0.038 + rand() * layerDepth;
+            const layerDepth = material === 'kinetic_sand' ? 0.040 : poolDist < 0.32 ? 0.08 : 0.22;
+            const sy = hApprox + 0.022 + rand() * layerDepth;
             return [sx, sy, sz];
           });
         } else {
@@ -738,11 +738,11 @@ export class MlsMpmEngine {
     this.uniformF32[14] = VESSEL_DIMENSIONS.hgNeckRadius;
     this.uniformF32[15] = VESSEL_DIMENSIONS.hgBulbRadius;
 
-    // Row 4 (Byte 64..79): matParams
-    this.uniformF32[16] = 28.0; // fluid bulk stiffness
-    this.uniformF32[17] = 36.0; // sand shear mu
-    this.uniformF32[18] = 48.0; // sand bulk lambda
-    this.uniformF32[19] = 0.62; // Drucker-Prager friction (~32 deg angle of repose)
+    // Row 4 (Byte 64..79): matParams (stiffer, shape-holding granular sand)
+    this.uniformF32[16] = 28.0;  // fluid bulk stiffness
+    this.uniformF32[17] = 115.0; // sand shear mu
+    this.uniformF32[18] = 155.0; // sand bulk lambda
+    this.uniformF32[19] = 0.80;  // Drucker-Prager friction (~38° dry, ~65° kinetic/wet)
 
     // Row 5 (Byte 80..95): wfEmitter
     this.uniformF32[20] = WATERFALL_CONFIG.emitterPos[0];

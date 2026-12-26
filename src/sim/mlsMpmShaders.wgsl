@@ -320,8 +320,8 @@ fn p2g(@builtin(global_invocation_id) id: vec3<u32>) {
       particleAux[auxBase + 5u].xyz
     );
     let J = clamp(det3(F), 0.5, 1.5);
-    let cohesion = wetness * 4.2;
-    let effFriction = frictionAlpha + safeSmoothstep(0.25, 0.65, wetness) * 0.28;
+    let cohesion = wetness * 10.0;
+    let effFriction = frictionAlpha + safeSmoothstep(0.20, 0.65, wetness) * 0.48;
 
     let B = F * transpose(F);
     let traceB = B[0][0] + B[1][1] + B[2][2];
@@ -462,7 +462,7 @@ fn updateGrid(@builtin(global_invocation_id) id: vec3<u32>) {
       if (mPR.w <= 0.0) { continue; }
       let relWorld = wpos - mPR.xyz;
       let dist = length(relWorld);
-      let influenceR = mPR.w + 0.055;
+      let influenceR = mPR.w + 0.024;
       if (dist < influenceR) {
         let nrm = select(vec3<f32>(0.0, 1.0, 0.0), relWorld / dist, dist > 1e-5);
         let mVelWorld = marbleState[2u * MAX_MARBLES + m].xyz;
@@ -529,6 +529,14 @@ fn updateGrid(@builtin(global_invocation_id) id: vec3<u32>) {
     if (dist > 0.0) {
       vel -= normal * min(dist * 18.0, 2.5);
     }
+  }
+
+  // Static-friction micro-creep arrest on resting sand dunes & carved ridges
+  let preClampSpeed = length(vel);
+  if (waterFrac < 0.25) {
+    let gridScale = f32(params.simMeta.x) / 48.0;
+    let creep = safeSmoothstep(0.0, 0.38 * gridScale, preClampSpeed);
+    vel *= mix(0.72, 1.0, creep);
   }
 
   // Clamp velocity for CFL safety
@@ -690,10 +698,18 @@ fn g2p(@builtin(global_invocation_id) id: vec3<u32>) {
       if (mPR.w <= 0.0) { continue; }
       let rel = nextWorld - mPR.xyz;
       let dist = length(rel);
-      let minDist = mPR.w + 0.012;
+      let minDist = mPR.w + 0.010;
       if (dist < minDist) {
         let nrm = select(vec3<f32>(0.0, 1.0, 0.0), rel / dist, dist > 1e-5);
         nextWorld = mPR.xyz + nrm * minDist;
+        // Delicate Zen-garden berm lift flanking the miniature marble track
+        if (!isWater) {
+          let latLen = length(vec2<f32>(rel.x, rel.z));
+          let latDir = select(vec2<f32>(0.0), vec2<f32>(rel.x, rel.z) / latLen, latLen > 1e-4);
+          nextWorld.x += latDir.x * 0.005;
+          nextWorld.z += latDir.y * 0.005;
+          nextWorld.y += 0.008;
+        }
         let mVelGrid = marbleState[2u * MAX_MARBLES + m].xyz * invDxWorld;
         let relV = newV - mVelGrid;
         let vn = dot(relV, nrm);
@@ -771,29 +787,39 @@ fn g2p(@builtin(global_invocation_id) id: vec3<u32>) {
     );
     var F = (I + dt * newC) * Fprev;
 
-    let J = clamp(det3(F), 0.65, 1.25);
-    let cohesion = wetness * 0.14;
-    let effFriction = params.matParams.w + safeSmoothstep(0.25, 0.65, wetness) * 0.28;
-    if (J > 1.0 + cohesion) {
-      F = I;
-    } else {
-      let traceF = (F[0][0] + F[1][1] + F[2][2]) / 3.0;
-      let Fiso = mat3x3<f32>(
-        vec3<f32>(traceF, 0.0, 0.0),
-        vec3<f32>(0.0, traceF, 0.0),
-        vec3<f32>(0.0, 0.0, traceF)
-      );
-      let Fdev = F - Fiso;
-      let devNorm = sqrt(
-        dot(Fdev[0], Fdev[0]) +
-        dot(Fdev[1], Fdev[1]) +
-        dot(Fdev[2], Fdev[2]) +
-        1e-8
-      );
-      let maxDev = max(0.02, effFriction * max(1.0 - J, 0.0) * 1.4 + cohesion);
-      if (devNorm > maxDev) {
-        F = Fiso + Fdev * (maxDev / devNorm);
+    let J = clamp(det3(F), 0.55, 1.35);
+    let cohesionPlastic = wetness * 0.22;
+    if (J > 1.0 + cohesionPlastic) {
+      if (wetness < 0.08) {
+        // Dry cohesionless sand gently relaxes tension so grains pour cleanly through the hourglass waist
+        F = I + (F - I) * 0.65;
+      } else {
+        // Cohesive kinetic/wet sand rescales isotropically to the cohesion cap (preserves 3D rotation!)
+        let s = pow((1.0 + cohesionPlastic) / J, 0.3333333);
+        F = F * s;
       }
+    }
+
+    // Rotation-preserving shear return mapping on B = F * F^T (pure rotations have dev(B) == 0)
+    let B = F * transpose(F);
+    let iso = max((B[0][0] + B[1][1] + B[2][2]) / 3.0, 0.25);
+    let Bdev = B - mat3x3<f32>(
+      vec3<f32>(iso, 0.0, 0.0),
+      vec3<f32>(0.0, iso, 0.0),
+      vec3<f32>(0.0, 0.0, iso)
+    );
+    let devNorm = sqrt(
+      dot(Bdev[0], Bdev[0]) +
+      dot(Bdev[1], Bdev[1]) +
+      dot(Bdev[2], Bdev[2]) +
+      1e-8
+    );
+    let effFriction = params.matParams.w + safeSmoothstep(0.20, 0.65, wetness) * 0.48;
+    let maxDev = max(0.015, effFriction * max(1.0 - J, 0.0) * 2.2 + cohesionPlastic * 2.4);
+    if (devNorm > maxDev) {
+      let shrink = (1.0 - maxDev / devNorm) * (0.48 / iso);
+      let M = I - shrink * Bdev;
+      F = M * F;
     }
 
     particleAux[auxBase + 3u] = vec4<f32>(F[0], 0.0);
@@ -866,25 +892,29 @@ fn updateMarbles(@builtin(local_invocation_id) lid: vec3<u32>) {
       vel += clamp(reactImp * invMass, vec3<f32>(-0.45), vec3<f32>(0.45)) * 0.85;
       ang += clamp(torqueImp * invI, vec3<f32>(-5.0), vec3<f32>(5.0)) * 0.65;
 
-      // Optional Sisyphus concentric non-colliding rose-spiral magnetic drive in XZ
+      // Optional Sisyphus concentric non-colliding Zen tracks for miniature 1/5th-scale marbles
       if (params.flags.z == 1u) {
         var theta = 0.0;
-        var roseR = 0.36;
+        var roseR = 0.34;
         if (m == 0u) {
-          // Outer 5-petal rose/spiral for heavy steel marble
-          theta = 0.68 * params.sisyphus.x;
-          roseR = 0.49 + 0.15 * sin(2.5 * theta);
+          // Outer 5-petal rose for steel bearing
+          theta = 0.52 * params.sisyphus.x;
+          roseR = 0.56 + 0.10 * sin(2.5 * theta);
         } else if (m == 1u) {
-          // Inner counter-rotating 3-petal loop for crystal glass marble
-          theta = -0.95 * params.sisyphus.x + 1.5707963;
-          roseR = 0.19 + 0.09 * sin(3.0 * theta);
+          // Middle counter-rotating 4-petal rose for crystal glass bead
+          theta = -0.68 * params.sisyphus.x + 1.5707963;
+          roseR = 0.32 + 0.08 * sin(2.0 * theta);
+        } else if (m == 2u) {
+          // Inner spiral for third miniature steel bearing
+          theta = 0.88 * params.sisyphus.x + 3.1415926;
+          roseR = 0.13 + 0.05 * sin(1.5 * theta);
         } else {
-          theta = 0.55 * params.sisyphus.x + f32(m) * 2.1;
-          roseR = 0.36 + 0.05 * sin(2.0 * theta);
+          theta = 0.45 * params.sisyphus.x + f32(m) * 1.9;
+          roseR = 0.44 + 0.04 * sin(2.0 * theta);
         }
         let targetXZ = vec2<f32>(cos(theta), sin(theta)) * roseR;
         let toTarget = targetXZ - pos.xz;
-        let pull = clamp(toTarget * 6.0 - vel.xz * 1.5, vec2<f32>(-4.2), vec2<f32>(4.2));
+        let pull = clamp(toTarget * 6.5 - vel.xz * 1.6, vec2<f32>(-3.2), vec2<f32>(3.2));
         vel.x += dt * pull.x;
         vel.z += dt * pull.y;
       }

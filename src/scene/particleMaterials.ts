@@ -97,11 +97,11 @@ export function createSandMaterial(
 
   const material = new THREE.MeshPhysicalNodeMaterial();
 
-  // Decoupled fine visual sub-grains: cluster tight micro-grains around each physics particle
-  const subAngle = grainHash.mul(6.2831853).add(subIdx.mul(2.0943951));
-  const subElev = sin(subIdx.mul(3.71).add(grainHash.mul(19.1))).mul(0.55);
-  const subScale = subCount > 1 ? float(0.56) : float(1.0);
-  const subOffsetDist = subCount > 1 ? posRad.w.mul(0.56) : float(0.0);
+  // Decoupled ultra-fine visual sub-grains: well-distributed 3D spherical micro-cluster per particle
+  const subAngle = grainHash.mul(6.2831853).add(subIdx.mul(2.3999632));
+  const subElev = sin(subIdx.mul(4.13).add(grainHash.mul(23.7))).mul(0.68);
+  const subScale = subCount > 1 ? float(0.33) : float(1.0);
+  const subOffsetDist = subCount > 1 ? posRad.w.mul(0.72) : float(0.0);
   const subOffset = vec3(cos(subAngle), subElev, sin(subAngle)).mul(subOffsetDist);
 
   // Collapse water particles to zero scale so only sand grains rasterize
@@ -181,7 +181,7 @@ export function createDropletWaterMaterial(
 
   const material = new THREE.MeshPhysicalNodeMaterial();
 
-  const renderRadius = posRad.w.mul(isWater);
+  const renderRadius = posRad.w.mul(0.72).mul(isWater);
   material.positionNode = positionLocal.mul(renderRadius).add(posRad.xyz);
 
   // Crystal-blue liquid blended smoothly toward aerated white spray foam at high splash speeds

@@ -93,9 +93,9 @@ export const TERRAIN_TO_U32: Record<TerrainId, number> = {
  * (velocity is in MPM grid units/s for GRID_RES = 48).
  */
 export const WATERFALL_CONFIG = {
-  emitterPos: [-0.52, 0.62, 0.0] as const,
-  emitterRadius: 0.085,
-  emitterVel: [6.8, -1.2, 0.0] as const,
+  emitterPos: [-0.72, 0.48, 0.0] as const,
+  emitterRadius: 0.055,
+  emitterVel: [4.1, -0.35, 0.0] as const,
   drainPos: [0.58, -0.78, 0.0] as const,
   drainRadius: 0.28,
   drainMaxY: -0.66,
@@ -116,8 +116,9 @@ export interface MarbleSpawn {
  * Every spawn satisfies worldObstacleSDF(x, y, z, 'terrarium', 'marble_dunes') < -(radius + 0.04).
  */
 export const MARBLE_SPAWNS: readonly MarbleSpawn[] = [
-  { pos: [-0.44, -0.14, -0.24], radius: 0.118, matType: 0 },
-  { pos: [0.42, -0.14, 0.26], radius: 0.106, matType: 1 },
+  { pos: [-0.46, -0.36, -0.22], radius: 0.036, matType: 0 },
+  { pos: [0.22, -0.36, 0.16], radius: 0.032, matType: 1 },
+  { pos: [-0.14, -0.36, 0.44], radius: 0.034, matType: 0 },
 ] as const;
 
 // ---------------------------------------------------------------------------

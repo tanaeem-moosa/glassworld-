@@ -45,10 +45,10 @@ import type { CutawayUniforms } from './particleMaterials.ts';
 // Clear sentinel linear distance for empty (non-water) pixels in waterDepthTarget
 const EMPTY_DEPTH_SENTINEL = 1000.0;
 
-// Splat radius multipliers relative to posRad.w (~0.0135..0.0185 in world space)
-const DEPTH_SPLAT_SCALE = 1.48;
-const THICKNESS_SPLAT_SCALE = 1.85;
-const THICKNESS_WEIGHT = 0.048;
+// Splat radius multipliers relative to posRad.w (~0.0135..0.0175 in world space)
+const DEPTH_SPLAT_SCALE = 1.18;
+const THICKNESS_SPLAT_SCALE = 1.52;
+const THICKNESS_WEIGHT = 0.056;
 
 // Studio lighting directions matching GlassWorldApp (normalized world space)
 const KEY_LIGHT_DIR = vec3(0.45907, 0.72139, 0.52465);
@@ -624,9 +624,9 @@ export class WaterFluidPass {
         const bgRefracted = texture(bgColorTexture, safeRefractUV, 0).rgb;
 
         // Beer-Lambert optical absorption (crystal aqua-blue depth tint)
-        const absorption = exp(thickness.mul(float(-1.9)).mul(vec3(0.55, 0.16, 0.06)));
-        // Subtle subsurface turquoise scatter so deep pools glow rather than collapsing to black
-        const deepScatter = vec3(0.018, 0.085, 0.125).mul(float(1.0).sub(absorption.r));
+        const absorption = exp(thickness.mul(float(-1.45)).mul(vec3(0.62, 0.16, 0.05)));
+        // Subtle luminous turquoise scatter so pools read as shimmering clear water
+        const deepScatter = vec3(0.02, 0.12, 0.17).mul(float(1.0).sub(absorption.r));
         const transmitted = bgRefracted.mul(absorption).add(deepScatter);
 
         // Schlick Fresnel (F0 = 0.02 for water IOR 1.333)
@@ -665,23 +665,23 @@ export class WaterFluidPass {
           .add(keySpec)
           .add(rimSpec);
 
-        // White spray & waterfall splash foam + subtle thin crest foam (WGSL requires low < high in smoothstep)
+        // Delicate translucent splash spray & crest highlights (never snowy blobs)
         const thinCrest = float(1.0)
-          .sub(smoothstep(float(0.03), float(0.14), thickness))
-          .mul(smoothstep(float(0.28), float(0.75), foamSpeed));
+          .sub(smoothstep(float(0.02), float(0.10), thickness))
+          .mul(smoothstep(float(0.55), float(0.95), foamSpeed));
         const foamFactor = clamp(
-          smoothstep(float(0.30), float(0.92), foamSpeed).mul(0.55).add(thinCrest.mul(0.22)),
+          smoothstep(float(0.52), float(1.0), foamSpeed).mul(0.28).add(thinCrest.mul(0.16)),
           float(0.0),
-          float(0.62),
+          float(0.34),
         );
-        const foamShade = float(0.62).add(max(dot(normalWorld, KEY_LIGHT_DIR), float(0.0)).mul(0.45));
-        const foamColor = vec3(0.92, 0.96, 1.0).mul(foamShade);
+        const foamShade = float(0.68).add(max(dot(normalWorld, KEY_LIGHT_DIR), float(0.0)).mul(0.42));
+        const foamColor = vec3(0.90, 0.96, 1.0).mul(foamShade);
 
         const shadedWater = mix(liquidColor, foamColor, foamFactor);
 
         // Subtle silhouette edge anti-aliasing blend into background
         const edgeCoverage = clamp(
-          smoothstep(float(0.012), float(0.075), thickness).max(foamFactor.mul(0.32)),
+          smoothstep(float(0.015), float(0.075), thickness).max(foamFactor.mul(0.18)),
           float(0.0),
           float(1.0),
         );

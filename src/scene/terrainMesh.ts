@@ -201,10 +201,10 @@ function computeTerrainColor(
     const strata = 0.5 + 0.5 * Math.sin(yWarp * 34.0);
     const fracture = 0.5 + 0.5 * Math.cos(x * 11.0 - z * 9.5 + y * 14.0);
 
-    // Charcoal wet basalt (#28323d) <-> cool slate (#42505f)
-    r = lerp(0.16, 0.27, strata);
-    g = lerp(0.20, 0.32, strata);
-    b = lerp(0.25, 0.38, strata);
+    // Deep charcoal wet basalt (#182028) <-> cool dark slate (#27313d) — frames bright aqua waterfall
+    r = lerp(0.10, 0.16, strata);
+    g = lerp(0.13, 0.20, strata);
+    b = lerp(0.17, 0.25, strata);
 
     r = lerp(r, r * 1.15, fracture * 0.35);
     g = lerp(g, g * 1.17, fracture * 0.35);
@@ -655,22 +655,30 @@ export function buildTerrainMesh(
   geometry.computeBoundingBox();
   geometry.computeBoundingSphere();
 
-  // Procedural 3D TSL rock micro-detail (eliminates smooth clay/blocky banding)
+  // Procedural 3D TSL rock micro-detail (organic grain without zebra banding)
   const wp = positionWorld;
-  const strataWave = sin(wp.y.mul(42.0).add(sin(wp.x.mul(13.0)).mul(0.85)).add(cos(wp.z.mul(11.0)).mul(0.75)))
+  const rockMacro = sin(wp.x.mul(29.0).add(wp.z.mul(23.0)))
+    .mul(cos(wp.y.mul(19.0).sub(wp.x.mul(17.0))))
     .mul(0.5)
     .add(0.5);
-  const microGrain = sin(wp.x.mul(57.0).add(wp.y.mul(49.0)))
-    .mul(cos(wp.z.mul(63.0).sub(wp.y.mul(37.0))))
+  const microGrain = sin(wp.x.mul(61.0).add(wp.y.mul(53.0)))
+    .mul(cos(wp.z.mul(67.0).sub(wp.y.mul(41.0))))
     .mul(0.5)
     .add(0.5);
-  const crevice = tslSmoothstep(float(0.15), float(0.85), strataWave.mul(0.65).add(microGrain.mul(0.35)));
+  const terraceStrata = sin(wp.y.mul(28.0).add(sin(wp.x.mul(11.0)).mul(0.95)).add(cos(wp.z.mul(9.0)).mul(0.85)))
+    .mul(0.5)
+    .add(0.5);
+  const pattern =
+    terrain === 'hourglass_terraces'
+      ? terraceStrata.mul(0.45).add(rockMacro.mul(0.30)).add(microGrain.mul(0.25))
+      : rockMacro.mul(0.55).add(microGrain.mul(0.45));
+  const crevice = tslSmoothstep(float(0.16), float(0.86), pattern);
   const slopeAO = mix(float(0.76), float(1.04), tslClamp(normalWorld.y.mul(0.5).add(0.5), float(0.0), float(1.0)));
-  const rockMod = mix(float(0.76), float(1.12), crevice).mul(slopeAO);
+  const rockMod = mix(float(0.78), float(1.12), crevice).mul(slopeAO);
 
   const baseRoughness =
     terrain === 'waterfall_canyon'
-      ? mix(float(0.30), float(0.62), crevice)
+      ? mix(float(0.28), float(0.58), crevice)
       : terrain === 'hourglass_terraces'
         ? mix(float(0.68), float(0.92), crevice)
         : mix(float(0.62), float(0.88), crevice);
